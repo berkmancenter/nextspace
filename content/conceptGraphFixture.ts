@@ -291,6 +291,66 @@ export const seriesConceptGraphFixture: ConceptGraphPayload = {
   ],
 };
 
+/**
+ * A series graph after a hard concept cap: the same six stars as the series fixture, but the folded detail is
+ * kept as `foldedConcepts` records, so the reader can open it.
+ *
+ * - Trust encompasses two records (with a gloss, sessions and statements), so its chips are buttons.
+ * - Skepticism encompasses ten, more than the in-place ring draws, so "Show inside" lays out eight and counts
+ *   the other two in the panel. One of them carries no statements, and one was folded by the fallback.
+ * - Habit encompasses a label only, as a v1-v6 graph would: it stays plain text.
+ * Search for "reliab" or "dependab" to land on a folded label. Nothing names or identifies a participant.
+ */
+const FOLD_SKEPTIC_LABELS = [
+  'Doubt',
+  'Second-guessing',
+  'Verification',
+  'Distrust',
+  'Cynicism',
+  'Hedging',
+  'Suspicion',
+  'Caution',
+  'Scrutiny',
+  'Wariness',
+];
+export const foldedConceptGraphFixture: ConceptGraphPayload = {
+  ...seriesConceptGraphFixture,
+  concepts: seriesConceptGraphFixture.concepts.map((c) => {
+    if (c.id === 's-c-trust') return { ...c, foldedFrom: ['Reliability', 'Dependability'] };
+    if (c.id === 's-c-skepticism') return { ...c, foldedFrom: FOLD_SKEPTIC_LABELS };
+    if (c.id === 's-c-habit') return { ...c, foldedFrom: ['Routine'] };
+    return c;
+  }),
+  foldedConcepts: [
+    {
+      id: 'f-reliability',
+      label: 'Reliability',
+      foldedInto: 's-c-trust',
+      gloss: 'Whether it does the same thing, the same way, every time you reach for it.',
+      conversationIds: [SESSION_ONE, SESSION_TWO],
+      contributions: ['s-k2', 's-k5'],
+    },
+    {
+      id: 'f-dependability',
+      label: 'Dependability',
+      foldedInto: 's-c-trust',
+      gloss: 'Being the kind of thing you can plan around.',
+      conversationIds: [SESSION_THREE],
+      contributions: ['s-k7'],
+      forced: true,
+    },
+    ...FOLD_SKEPTIC_LABELS.map((label, i) => ({
+      id: `f-${label.toLowerCase().replace(/[^a-z]+/g, '-')}`,
+      label,
+      foldedInto: 's-c-skepticism',
+      gloss: i === 0 ? 'Not being sure it is right, and saying so.' : undefined,
+      conversationIds: [i % 2 === 0 ? SESSION_TWO : SESSION_THREE],
+      // Skepticism's own contributions are s-k3, s-k4 and s-k8: spread them, and leave one with none.
+      contributions: i === 9 ? [] : [['s-k3', 's-k4', 's-k8'][i % 3]],
+    })),
+  ],
+};
+
 /* A small seeded generator, so the fixtures below are the same on every run and in every test. */
 function seeded(seed: number) {
   let a = seed;

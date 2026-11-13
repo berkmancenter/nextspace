@@ -1,6 +1,8 @@
 import { Box } from '@mui/material';
 import { SkyFilter } from '../../../utils/conceptSky';
+import { SearchHit } from '../../../utils/conceptFolds';
 import { SkyScene } from './scene';
+import { SkySearch } from './SkySearch';
 import { SkyView } from './SkyPanel';
 import { cgVar, skyShape } from './tokens';
 
@@ -10,6 +12,8 @@ interface SkyControlsProps {
   filter: SkyFilter;
   onView: (view: SkyView) => void;
   onFilter: (filter: SkyFilter) => void;
+  /** A search hit was chosen. Search is only offered when the graph has concepts. */
+  onSearchPick?: (hit: SearchHit) => void;
 }
 
 const VIEWS: { id: SkyView; label: string }[] = [
@@ -23,7 +27,7 @@ const VIEWS: { id: SkyView; label: string }[] = [
  * graph spans two or more sessions: with one or none there is nothing to filter by, and a
  * dropdown with a single option would only be a control that does nothing.
  */
-export function SkyControls({ scene, view, filter, onView, onFilter }: SkyControlsProps) {
+export function SkyControls({ scene, view, filter, onView, onFilter, onSearchPick }: SkyControlsProps) {
   const sessions = Array.from({ length: scene.sessionCount }, (_, i) => i);
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
@@ -51,6 +55,7 @@ export function SkyControls({ scene, view, filter, onView, onFilter }: SkyContro
           </Box>
         ))}
       </Box>
+      {onSearchPick && scene.concepts.size > 0 && <SkySearch scene={scene} onPick={onSearchPick} />}
       {scene.sessionCount >= 2 && (
         <Box
           component="label"

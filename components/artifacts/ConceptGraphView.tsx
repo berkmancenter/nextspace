@@ -3,7 +3,8 @@ import { ReactNode } from 'react';
 import { Box, useMediaQuery } from '@mui/material';
 import { ConceptGraphPayload } from '../../types.internal';
 import { trackArtifactEvent } from '../../utils/artifactAnalytics';
-import { SkyFilter, filterSky, layoutOrbit, layoutSky } from '../../utils/conceptSky';
+import { SearchHit, foldRing } from '../../utils/conceptFolds';
+import { FocusSet, SkyFilter, filterSky, layoutOrbit, layoutSky } from '../../utils/conceptSky';
 import { GraphFeedback } from './GraphFeedback';
 import { SkyCanvas, VIEW_PAD } from './sky/SkyCanvas';
 import { SkyControls } from './sky/SkyControls';
@@ -75,11 +76,18 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const [selectedRaw, setSelected] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [orbitCenter, setOrbitCenter] = useState<string | null>(null);
+  // Folded detail: the member whose subview is open, and the star whose children are laid out round it.
+  const [foldedRaw, setFoldedId] = useState<string | null>(null);
+  const [expandedRaw, setExpandedFor] = useState<string | null>(null);
 
   // A revised payload can drop what was selected or filtered by; fall back rather than point at nothing.
   const selectedId = nodeKind(scene, selectedRaw) ? selectedRaw : null;
   const filter: SkyFilter = filterRaw !== 'all' && filterRaw >= scene.sessionCount ? 'all' : filterRaw;
   const view: SkyView = list ? 'list' : layout;
+  // Both only mean something while their star is the selection: anything else that changes it ends them.
+  const folded = foldedRaw ? (scene.foldedConcepts.get(foldedRaw) ?? null) : null;
+  const openFolded = folded && folded.foldedInto === selectedId ? folded : null;
+  const expandedId = expandedRaw && expandedRaw === selectedId && scene.folds.has(expandedRaw) ? expandedRaw : null;
 
   const skyPositions = useMemo(() => layoutSky(scene.model), [scene.model]);
   const orbitPositions = useMemo(() => layoutOrbit(scene.model, orbitCenter).positions, [scene.model, orbitCenter]);
@@ -92,6 +100,8 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const select = useCallback(
     (id: string | null) => {
       setSelected(id);
+      setFoldedId(null);
+      setExpandedFor((was) => (was === id ? was : null));
       if (id && nodeKind(scene, id) === 'concept') setOrbitCenter(id);
       // The kind, plus the backend's opaque analyticsId for a concept or prompt. Never the node id: it is a
       // slug of discussion text, and a contribution id would point at one person's account.
@@ -103,6 +113,8 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const deselect = useCallback(
     (method: 'toggle' | 'panel' | 'escape' | 'empty_sky') => {
       setSelected(null);
+      setFoldedId(null);
+      setExpandedFor(null);
       track('deselect', method);
     },
     [track],
@@ -112,6 +124,30 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
     (id: string) => (selectedId === id ? deselect('toggle') : select(id)),
     [selectedId, select, deselect],
   );
+
+  // A folded member opens as a subview of the concept it was folded into, which is what gets selected.
+  const openFoldedMember = useCallback(
+    (id: string, expand = false) => {
+      const record = scene.foldedConcepts.get(id);
+      if (!record) return;
+      setSelected(record.foldedInto);
+      setOrbitCenter(record.foldedInto);
+      setFoldedId(id);
+      setExpandedFor(expand ? record.foldedInto : null);
+      track('select', 'folded_concept');
+    },
+    [scene, track],
+  );
+  const pickSearchHit = (hit: SearchHit) => {
+    track('search', hit.foldedId ? 'folded_concept' : 'concept');
+    if (hit.foldedId) openFoldedMember(hit.foldedId, !list);
+    else select(hit.conceptId);
+  };
+  const toggleExpand = () => {
+    if (!selectedId) return;
+    track('expand', expandedId ? 'hide' : 'show');
+    setExpandedFor(expandedId ? null : selectedId);
+  };
 
   const changeView = (next: SkyView) => {
     track('view', next);
@@ -136,7 +172,46 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
     setFilter(next);
   };
 
-  const controls = <SkyControls scene={scene} view={view} filter={filter} onView={changeView} onFilter={changeFilter} />;
+  const controls = (
+    <SkyControls
+      scene={scene}
+      view={view}
+      filter={filter}
+      onView={changeView}
+      onFilter={changeFilter}
+      onSearchPick={pickSearchHit}
+    />
+  );
+  // What the sky keeps lit instead of the selection's constellation: just an open member's statements, or just
+  // the expanded star and what touches it. Null otherwise, and the usual selection rules apply.
+  const emphasis = useMemo<FocusSet | null>(() => {
+    if (openFolded) {
+      const contributions = new Set((openFolded.contributions ?? []).filter((k) => scene.contributions.has(k)));
+      const concepts = new Set([openFolded.foldedInto]);
+      for (const k of contributions) for (const c of scene.model.contributionConcepts.get(k) ?? []) concepts.add(c);
+      return { ids: new Set([...concepts, ...contributions]), concepts, contributions };
+    }
+    if (expandedId) {
+      const contributions = new Set(scene.model.contributionsOf.get(expandedId) ?? []);
+      return { ids: new Set([expandedId, ...contributions]), concepts: new Set([expandedId]), contributions };
+    }
+    return null;
+  }, [openFolded, expandedId, scene]);
+  const expansion = useMemo(() => {
+    const at = expandedId ? positions.get(expandedId) : undefined;
+    if (!expandedId || !at) return null;
+    const ring = foldRing(at, expandedId, scene.folds.get(expandedId) ?? []);
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    return {
+      ...ring,
+      placed: ring.placed.map((c) => ({
+        ...c,
+        position: { x: clamp(c.position.x, 24, 976), y: clamp(c.position.y, 14, 666) },
+      })),
+      survivorId: expandedId,
+      survivorLabel: scene.concepts.get(expandedId)?.label ?? '',
+    };
+  }, [expandedId, positions, scene]);
   const canvas = (
     <SkyCanvas
       scene={scene}
@@ -149,9 +224,23 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
       onHover={setHoverId}
       onDwell={dwell}
       onToggle={toggle}
+      emphasis={emphasis}
+      expansion={expansion}
+      foldedId={openFolded?.id ?? null}
+      onOpenFolded={(id) => openFoldedMember(id, true)}
     />
   );
-  const listView = <SkyList scene={scene} filter={filter} selectedId={selectedId} onSelect={select} />;
+  const listView = (
+    <SkyList
+      scene={scene}
+      filter={filter}
+      selectedId={selectedId}
+      onSelect={select}
+      onOpenFolded={(id) => openFoldedMember(id)}
+      foldedId={openFolded?.id ?? null}
+      narrow={narrow}
+    />
+  );
   const panel = (
     <SkyPanel
       scene={scene}
@@ -161,6 +250,13 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
       onSelect={select}
       onClear={() => deselect('panel')}
       onToggleOrbit={toggleOrbit}
+      sessionFilter={filter}
+      folded={openFolded}
+      onOpenFolded={(id) => openFoldedMember(id, !!expandedId)}
+      onBackFromFolded={() => setFoldedId(null)}
+      expanded={!!expandedId}
+      canExpand={view !== 'list'}
+      onToggleExpand={toggleExpand}
       fill={fit}
     />
   );

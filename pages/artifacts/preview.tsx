@@ -6,6 +6,7 @@ import {
   conceptGraphFixture,
   denseConceptGraphFixture,
   emptyConceptGraphFixture,
+  foldedConceptGraphFixture,
   longSeriesConceptGraphFixture,
   minimalConceptGraphFixture,
   seriesConceptGraphFixture,
@@ -66,6 +67,13 @@ export default function ArtifactPreviewPage() {
         </Section>
 
         <Section
+          title="A series graph with folded detail"
+          note="The same series after a hard concept cap, with each folded concept kept as its own record. A star that encompasses others carries a small moon and reads 'also encompasses N'. Select Trust or Skepticism: the 'Also encompasses' chips open that member (its gloss, sessions and statements) with Back, and Escape clears. Show inside lays a star's folded children round it (eight at most, the rest counted as '+N in panel'). Search 'reliab' or 'doubt' to land on a folded label. Habit encompasses a label only, as v1-v6 graphs do, so it stays plain text. List nests the folded members under each concept, collapsed on phones."
+        >
+          <ConceptGraphView payload={foldedConceptGraphFixture} />
+        </Section>
+
+        <Section
           title="A series past eight sessions"
           note="Nine sessions, one more than there are session colours, so the ninth reuses the first colour. Rings are always solid; dashed is reserved for summary only."
         >
@@ -107,7 +115,8 @@ function Section({ title, note, children }: { title: string; note: string; child
         {note}
       </Typography>
       <Divider sx={{ mb: 2 }} />
-      {children}
+      {/* The one-screen layout (wide and tall windows) fills the height it is given, so give it some. */}
+      <Box sx={{ '@media (min-width:1000px) and (min-height:680px)': { height: 'min(90vh, 820px)' } }}>{children}</Box>
     </Box>
   );
 }

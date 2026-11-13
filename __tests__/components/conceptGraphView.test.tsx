@@ -74,7 +74,7 @@ describe('ConceptGraphView', () => {
     const issuer = star('Issuer');
     expect(issuer).toHaveAttribute('tabindex', '0');
     expect(issuer).toHaveAccessibleName('Issuer, concept, 2 connections');
-    expect(star('Holder')).toHaveAccessibleName('Holder, concept, 2 connections');
+    expect(star('Holder')).toHaveAccessibleName('Holder, concept, 2 connections, also encompasses 1');
   });
 
   it('draws a two-concept contribution as a line and a three-concept one as a diamond, both buttons', () => {
@@ -330,7 +330,7 @@ describe('ConceptGraphView', () => {
       expect(container.querySelectorAll('[data-concept-id]')).toHaveLength(47);
       expect(container.querySelectorAll('[data-concept-id] path')).toHaveLength(0);
       expect(container.querySelectorAll('[data-concept-id] circle[stroke^="var(--cg-session"]')).toHaveLength(0);
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /show/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('list', { name: 'Session colours' })).not.toBeInTheDocument();
       expect(within(screen.getByRole('list', { name: 'Legend' })).queryByText('Origin prompt')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Origin prompt/ })).not.toBeInTheDocument();
@@ -338,7 +338,7 @@ describe('ConceptGraphView', () => {
 
     it('hides the filter on a graph from a single session too', () => {
       render(<ConceptGraphView payload={conceptGraphFixture} />);
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /show/i })).not.toBeInTheDocument();
     });
 
     it('draws the dense fixture’s lines and diamonds, including summary-only ones as dashed', () => {

@@ -1,4 +1,11 @@
-import { ConceptGraphPayload, GraphConcept, GraphContribution, GraphOriginPrompt } from '../../../types.internal';
+import {
+  ConceptGraphPayload,
+  GraphConcept,
+  GraphContribution,
+  GraphFoldedConcept,
+  GraphOriginPrompt,
+} from '../../../types.internal';
+import { foldedById, foldsBySurvivor } from '../../../utils/conceptFolds';
 import { SkyModel, buildSkyModel, conceptSessions, sessionIndex, sessionLabel } from '../../../utils/conceptSky';
 import { cgVar, sessionVar } from './tokens';
 
@@ -23,6 +30,10 @@ export interface SkyScene {
   concepts: Map<string, GraphConcept>;
   contributions: Map<string, GraphContribution>;
   prompts: Map<string, GraphOriginPrompt>;
+  /** Folded records by the surface concept they were folded into. Empty for v1-v6 data. */
+  folds: Map<string, GraphFoldedConcept[]>;
+  /** Folded records by their own id. */
+  foldedConcepts: Map<string, GraphFoldedConcept>;
 }
 
 export type NodeKind = 'concept' | 'contribution' | 'prompt';
@@ -30,6 +41,7 @@ export type NodeKind = 'concept' | 'contribution' | 'prompt';
 export function buildScene(payload: ConceptGraphPayload): SkyScene {
   const model = buildSkyModel(payload);
   const index = sessionIndex(payload);
+  const folds = foldsBySurvivor(payload);
   return {
     model,
     sessionIndex: index,
@@ -39,6 +51,8 @@ export function buildScene(payload: ConceptGraphPayload): SkyScene {
     concepts: new Map((payload.concepts ?? []).map((c) => [c.id, c])),
     contributions: new Map((payload.contributions ?? []).map((k) => [k.id, k])),
     prompts: new Map((payload.originPrompts ?? []).map((p) => [p.id, p])),
+    folds,
+    foldedConcepts: foldedById(folds),
   };
 }
 

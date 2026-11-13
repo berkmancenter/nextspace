@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Box } from '@mui/material';
+import { plainFoldedLabels } from '../../../utils/conceptFolds';
 import { SkyFilter, listEntries } from '../../../utils/conceptSky';
 import { SkyScene, sessionName } from './scene';
 import { eyebrowSx } from './styles';
@@ -9,6 +11,12 @@ interface SkyListProps {
   filter: SkyFilter;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Open a folded member's subview (selecting its survivor). */
+  onOpenFolded?: (id: string) => void;
+  /** The open subview's record id, to mark it. */
+  foldedId?: string | null;
+  /** Phones: folded children start collapsed so the outline stays short. */
+  narrow?: boolean;
 }
 
 const nameButtonSx = {
@@ -23,6 +31,17 @@ const nameButtonSx = {
   '&[aria-pressed="true"]': { color: cgVar('accent') },
 };
 
+const disclosureSx = {
+  minHeight: skyShape.targetMin,
+  p: 0,
+  bgcolor: 'transparent',
+  border: 0,
+  cursor: 'pointer',
+  color: cgVar('textSecondary'),
+  font: '500 13px var(--cg-font-sans)',
+  '&:hover': { color: cgVar('textPrimary') },
+};
+
 const metaSx = { ...eyebrowSx, color: cgVar('textSecondary'), letterSpacing: '0.08em' };
 
 /**
@@ -31,7 +50,17 @@ const metaSx = { ...eyebrowSx, color: cgVar('textSecondary'), letterSpacing: '0.
  * fallback, so it lists the same things the sky draws and each is a button that opens the
  * reading panel. Contributions are reached from their concepts' panels, as on the sky.
  */
-export function SkyList({ scene, filter, selectedId, onSelect }: SkyListProps) {
+export function SkyList({ scene, filter, selectedId, onSelect, onOpenFolded, foldedId, narrow = false }: SkyListProps) {
+  // Which survivors the reader has flipped away from the default (open on wide screens, closed on phones).
+  const [flipped, setFlipped] = useState<Set<string>>(new Set());
+  const isOpen = (id: string) => (narrow ? flipped.has(id) : !flipped.has(id));
+  const flip = (id: string) =>
+    setFlipped((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const entries = listEntries(scene.model, filter);
   const prompts = [...scene.prompts.values()];
   return (
@@ -58,6 +87,9 @@ export function SkyList({ scene, filter, selectedId, onSelect }: SkyListProps) {
         <Box component="ol" sx={{ m: 0, p: 0, listStyle: 'none' }}>
           {entries.map((entry) => {
             const sessions = scene.conceptSessions.get(entry.id) ?? [];
+            const records = scene.folds.get(entry.id) ?? [];
+            const plain = plainFoldedLabels(scene.concepts.get(entry.id)!, records);
+            const open = isOpen(entry.id);
             return (
               <Box
                 component="li"
@@ -85,6 +117,51 @@ export function SkyList({ scene, filter, selectedId, onSelect }: SkyListProps) {
                   {entry.contributionCount === 1 ? 'contribution' : 'contributions'}
                   {sessions.length > 0 && ` · ${sessions.map((i) => sessionName(i)).join(', ')}`}
                 </Box>
+                {records.length > 0 && (
+                  <Box sx={{ flexBasis: '100%' }}>
+                    <Box
+                      component="button"
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={`fold-list-${entry.id}`}
+                      onClick={() => flip(entry.id)}
+                      sx={disclosureSx}
+                    >
+                      <span aria-hidden="true">{open ? '▾' : '▸'}</span> Also encompasses {records.length}
+                    </Box>
+                    <Box
+                      component="ul"
+                      id={`fold-list-${entry.id}`}
+                      hidden={!open}
+                      aria-label={`Folded into ${entry.label}`}
+                      sx={{ m: 0, mt: 0.5, p: 0, pl: 2, listStyle: 'none', borderLeft: `1px solid ${cgVar('divider')}` }}
+                    >
+                      {records.map((r) => (
+                        <Box component="li" key={r.id} sx={{ py: 0.25 }}>
+                          <Box
+                            component="button"
+                            type="button"
+                            aria-pressed={foldedId === r.id}
+                            sx={{ ...nameButtonSx, fontSize: 16 }}
+                            onClick={() => onOpenFolded?.(r.id)}
+                          >
+                            {r.label}
+                          </Box>
+                          {r.gloss && (
+                            <Box component="p" sx={{ m: 0, fontSize: 13, lineHeight: 1.45, color: cgVar('textSecondary') }}>
+                              {r.gloss}
+                            </Box>
+                          )}
+                        </Box>
+                      ))}
+                    </Box>
+                  </Box>
+                )}
+                {plain.length > 0 && (
+                  <Box component="p" sx={{ flexBasis: '100%', m: 0, fontSize: 13, color: cgVar('textSecondary') }}>
+                    Also encompasses {plain.join(', ')}
+                  </Box>
+                )}
                 {entry.connections.length > 0 && (
                   <Box
                     component="p"
