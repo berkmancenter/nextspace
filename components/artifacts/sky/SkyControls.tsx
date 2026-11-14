@@ -1,7 +1,7 @@
 import { Box } from '@mui/material';
 import { SkyFilter } from '../../../utils/conceptSky';
 import { SearchHit } from '../../../utils/conceptFolds';
-import { SkyScene } from './scene';
+import { MANY_SESSIONS, SkyScene, sessionOptionLabel } from './scene';
 import { SkySearch } from './SkySearch';
 import { SkyView } from './SkyPanel';
 import { cgVar, skyShape } from './tokens';
@@ -29,6 +29,10 @@ const VIEWS: { id: SkyView; label: string }[] = [
  */
 export function SkyControls({ scene, view, filter, onView, onFilter, onSearchPick }: SkyControlsProps) {
   const sessions = Array.from({ length: scene.sessionCount }, (_, i) => i);
+  // Past six sessions a flat list is a wall: group by month (sessions stay in order within and across groups) and
+  // lead each with its number. Undated sessions share one group at the end.
+  const grouped = sessions.length > MANY_SESSIONS;
+  const groups = grouped ? groupByMonth(scene, sessions) : [];
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
       <Box role="group" aria-label="View" sx={{ display: 'inline-flex', gap: 0.5 }}>
@@ -91,14 +95,34 @@ export function SkyControls({ scene, view, filter, onView, onFilter, onSearchPic
             }}
           >
             <option value="all">Full series</option>
-            {sessions.map((i) => (
-              <option key={i} value={i}>
-                {scene.sessionLabels[i]}
-              </option>
-            ))}
+            {grouped
+              ? groups.map(([month, indices]) => (
+                  <optgroup key={month || 'undated'} label={month || 'Undated'}>
+                    {indices.map((i) => (
+                      <option key={i} value={i}>
+                        {sessionOptionLabel(scene, i)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))
+              : sessions.map((i) => (
+                  <option key={i} value={i}>
+                    {scene.sessionLabels[i]}
+                  </option>
+                ))}
           </Box>
         </Box>
       )}
     </Box>
   );
+}
+
+/** Sessions grouped by month in order of first appearance; undated ones come last. */
+export function groupByMonth(scene: Pick<SkyScene, 'sessionMonths'>, sessions: number[]): [string, number[]][] {
+  const groups = new Map<string, number[]>();
+  for (const i of sessions) {
+    const month = scene.sessionMonths[i] ?? '';
+    groups.set(month, [...(groups.get(month) ?? []), i]);
+  }
+  return [...groups].sort(([a], [b]) => Number(a === '') - Number(b === ''));
 }

@@ -54,7 +54,7 @@ export const SESSION_PALETTE = [
   '#F09A5E', // 5 Clay (lighter than designer's, apart from the crimson line)
   '#E6C84A', // 6 Gold
   '#5FC3E8', // 7 Sky blue
-  '#D9709F', // 8 Rose
+  '#A569FF', // 8 Violet (replaces a rose that collided with Teal for red-green colour blindness)
 ] as const;
 
 /**

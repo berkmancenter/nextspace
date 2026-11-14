@@ -3,10 +3,10 @@ import { Box } from '@mui/material';
 import { GraphFoldedConcept } from '../../../types.internal';
 import { plainFoldedLabels } from '../../../utils/conceptFolds';
 import { contributionShape, isDashedContribution, promptLedTo, SkyFilter, SkyFilterState } from '../../../utils/conceptSky';
-import { SkyScene, conceptLabel, nodeKind, relationPhrase, sessionName, sessionOfNode } from './scene';
-import { QuoteLineMark, StatementDiamondMark, SummaryDiamondMark, SummaryLineMark } from './SkyMarks';
+import { SkyScene, conceptLabel, nodeKind, relationPhrase, sessionName, sessionOfNode, sessionSummary } from './scene';
+import { QuoteLineMark, SessionBadge, StatementDiamondMark, SummaryDiamondMark, SummaryLineMark } from './SkyMarks';
 import { chipSx, eyebrowSx, linkButtonSx, mutedEyebrowSx, noteSx, serifRelationSx } from './styles';
-import { cgVar, sessionVar, skyShape } from './tokens';
+import { cgVar, skyShape } from './tokens';
 
 export type SkyView = 'sky' | 'orbit' | 'list';
 
@@ -475,7 +475,7 @@ const plainChipSx = {
   color: cgVar('textSecondary'),
 };
 
-/** One dot per session a folded member came up in, in that session's colour. Sessions only, never people. */
+/** One numbered badge per session a folded member came up in, in that session's colour. Sessions only, never people. */
 function SessionDots({ scene, conversationIds }: { scene: SkyScene; conversationIds: string[] }) {
   const sessions = [...new Set(conversationIds.map((id) => scene.sessionIndex.get(id)))]
     .filter((i): i is number => i !== undefined)
@@ -484,19 +484,16 @@ function SessionDots({ scene, conversationIds }: { scene: SkyScene; conversation
   return (
     <Box
       role="img"
-      aria-label={`Came up in ${sessions.map((i) => sessionName(i)).join(', ')}`}
-      sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
+      aria-label={`Came up in ${sessionSummary(sessions)}`}
+      sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}
     >
       {sessions.map((i) => (
-        <Box
-          key={i}
-          component="span"
-          title={sessionName(i)}
-          sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: sessionVar(i), flex: 'none' }}
-        />
+        <Box key={i} component="span" title={sessionName(i)} sx={{ display: 'inline-flex' }}>
+          <SessionBadge index={i} size={18} />
+        </Box>
       ))}
       <Box component="span" sx={{ ml: 0.5, fontSize: 12, color: cgVar('textSecondary') }}>
-        {sessions.map((i) => sessionName(i)).join(', ')}
+        {sessionSummary(sessions)}
       </Box>
     </Box>
   );

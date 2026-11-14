@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Box } from '@mui/material';
 import { plainFoldedLabels } from '../../../utils/conceptFolds';
 import { SkyFilter, listEntries } from '../../../utils/conceptSky';
-import { SkyScene, sessionName } from './scene';
+import { SkyScene, sessionSummary } from './scene';
 import { eyebrowSx } from './styles';
 import { cgVar, skyShape } from './tokens';
 
@@ -115,7 +115,7 @@ export function SkyList({ scene, filter, selectedId, onSelect, onOpenFolded, fol
                 <Box component="span" sx={metaSx}>
                   {entry.degree} {entry.degree === 1 ? 'connection' : 'connections'} · {entry.contributionCount}{' '}
                   {entry.contributionCount === 1 ? 'contribution' : 'contributions'}
-                  {sessions.length > 0 && ` · ${sessions.map((i) => sessionName(i)).join(', ')}`}
+                  {sessions.length > 0 && ` · ${sessionSummary(sessions)}`}
                 </Box>
                 {records.length > 0 && (
                   <Box sx={{ flexBasis: '100%' }}>

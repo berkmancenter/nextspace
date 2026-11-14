@@ -25,6 +25,8 @@ export interface SkyScene {
   sessionCount: number;
   /** Per session index: its title, or "Session N" with a date when the payload gives one. */
   sessionLabels: string[];
+  /** Per session index: its month and year ("Oct 2026") when the payload gives a date, else empty. */
+  sessionMonths: string[];
   /** Concept id to the sessions it appears in, sorted. */
   conceptSessions: Map<string, number[]>;
   concepts: Map<string, GraphConcept>;
@@ -47,6 +49,7 @@ export function buildScene(payload: ConceptGraphPayload): SkyScene {
     sessionIndex: index,
     sessionCount: index.size,
     sessionLabels: Array.from({ length: index.size }, (_, i) => sessionLabel(payload, i)),
+    sessionMonths: Array.from({ length: index.size }, (_, i) => sessionMonth(payload, index, i)),
     conceptSessions: conceptSessions(model),
     concepts: new Map((payload.concepts ?? []).map((c) => [c.id, c])),
     contributions: new Map((payload.contributions ?? []).map((k) => [k.id, k])),
@@ -83,6 +86,47 @@ export function sessionOfNode(scene: SkyScene, node: { provenance?: { conversati
   const id = node.provenance?.conversationId;
   return id === undefined ? undefined : scene.sessionIndex.get(id);
 }
+
+function sessionMonth(payload: ConceptGraphPayload, index: Map<string, number>, i: number): string {
+  const id = [...index].find(([, n]) => n === i)?.[0];
+  const date = payload.sessions?.find((m) => m.conversationId === id)?.date;
+  const d = date ? new Date(date) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * Sessions as short text: "Session 1" or "Session 1, Session 2" for up to two, then "Sessions 1, 3-5" with
+ * runs collapsed, so a star in six events does not print a paragraph.
+ */
+export function sessionSummary(indices: number[]): string {
+  const sorted = [...new Set(indices)].sort((a, b) => a - b);
+  if (sorted.length <= 2) return sorted.map((i) => sessionName(i)).join(', ');
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    parts.push(
+      j - i >= 2
+        ? `${sorted[i] + 1}\u2013${sorted[j] + 1}`
+        : sorted
+            .slice(i, j + 1)
+            .map((n) => n + 1)
+            .join(', '),
+    );
+    i = j + 1;
+  }
+  return `Sessions ${parts.join(', ')}`;
+}
+
+/** The filter's option text: the label, led by the session number when the label does not already carry it. */
+export const sessionOptionLabel = (scene: { sessionLabels: string[] }, i: number): string => {
+  const label = scene.sessionLabels[i];
+  return /^Session \d+/.test(label) ? label : `${i + 1} \u00b7 ${label}`;
+};
+
+/** Past this many sessions the filter groups by month and the legend folds away. */
+export const MANY_SESSIONS = 6;
 
 export const sessionName = (index: number): string => `Session ${index + 1}`;
 

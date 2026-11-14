@@ -297,7 +297,8 @@ describe('ConceptGraphView', () => {
         within(key)
           .getAllByRole('listitem')
           .map((li) => li.textContent),
-      ).toEqual(['Ring colour is the session', 'Session 1', 'Session 2', 'Session 3']);
+      ).toEqual(['1Session 1', '2Session 2', '3Session 3']);
+      expect(screen.getByText('Ring colour and number are the session')).toBeInTheDocument();
       const legend = screen.getByRole('list', { name: 'Legend' });
       for (const text of [
         /Concept star/,
@@ -314,7 +315,7 @@ describe('ConceptGraphView', () => {
     it('keeps going past eight sessions, reusing the colours in order', () => {
       const { container } = render(<ConceptGraphView payload={longSeriesConceptGraphFixture} />);
 
-      expect(within(screen.getByRole('list', { name: 'Session colours' })).getAllByRole('listitem')).toHaveLength(10);
+      expect(within(screen.getByRole('list', { name: 'Session colours' })).getAllByRole('listitem')).toHaveLength(9);
       expect((screen.getByRole('combobox', { name: /show/i }) as HTMLSelectElement).options).toHaveLength(10);
       // The ninth session's star wraps to the first colour.
       expect(starGroup(container, 'l-c8').querySelector('[stroke="var(--cg-session-1)"]')).toBeInTheDocument();
@@ -417,7 +418,7 @@ describe('ConceptGraphView', () => {
       ]);
       expect(items[2]).toHaveTextContent('3 connections');
       expect(items[2]).toHaveTextContent(/Connects to/);
-      expect(items[2]).toHaveTextContent('Session 1, Session 2, Session 3');
+      expect(items[2]).toHaveTextContent('Sessions 1\u20133');
       for (const prompt of seriesConceptGraphFixture.originPrompts) {
         expect(screen.getByRole('button', { name: prompt.text })).toBeInTheDocument();
       }

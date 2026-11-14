@@ -351,6 +351,108 @@ export const foldedConceptGraphFixture: ConceptGraphPayload = {
   ],
 };
 
+/**
+ * A six-event series with a spread of optics: the ten stars span different subsets of the events (one in all six,
+ * one in a single event, most in two to four), so every session state can be seen with many events at once:
+ * rings cut into up to six arcs, session badges on folded members, the filter, the legend and the List markers.
+ * Events 1-3 fall in September and 4-6 in October, each with a date; events 2 and 5 also have titles.
+ * Synthetic text, session ids only: nothing names or identifies a participant.
+ */
+const EVENT_SESSIONS = Array.from({ length: 6 }, (_, i) => `6733fe79ca20209f1fa04${String(i).padStart(3, '0')}`);
+const EVENT_DATES = ['2026-09-08', '2026-09-22', '2026-09-29', '2026-10-06', '2026-10-20', '2026-10-27'];
+const EVENT_TITLES: Record<number, string> = { 1: 'Memory and the archive', 4: 'Craft after automation' };
+const EVENT_CONCEPTS: { id: string; label: string; events: number[] }[] = [
+  { id: 'e-c-craft', label: 'Craft', events: [0, 1, 2, 3, 4, 5] },
+  { id: 'e-c-authorship', label: 'Authorship', events: [0, 2, 3] },
+  { id: 'e-c-memory', label: 'Memory', events: [1, 4] },
+  { id: 'e-c-labour', label: 'Invisible labour', events: [2, 3, 5] },
+  { id: 'e-c-taste', label: 'Taste', events: [0, 1, 4, 5] },
+  { id: 'e-c-care', label: 'Care', events: [3, 4] },
+  { id: 'e-c-speed', label: 'Speed', events: [0] },
+  { id: 'e-c-archive', label: 'The archive', events: [1, 2, 4] },
+  { id: 'e-c-risk', label: 'Risk', events: [5] },
+  { id: 'e-c-ritual', label: 'Ritual', events: [0, 3] },
+];
+const EVENT_LINKS: [string, string, string, number, boolean][] = [
+  ['e-k1', 'e-c-craft', 'e-c-authorship', 0, true],
+  ['e-k2', 'e-c-craft', 'e-c-taste', 1, true],
+  ['e-k3', 'e-c-memory', 'e-c-archive', 1, false],
+  ['e-k4', 'e-c-authorship', 'e-c-labour', 2, true],
+  ['e-k5', 'e-c-craft', 'e-c-labour', 3, true],
+  ['e-k6', 'e-c-care', 'e-c-ritual', 3, false],
+  ['e-k7', 'e-c-memory', 'e-c-taste', 4, true],
+  ['e-k8', 'e-c-care', 'e-c-craft', 4, true],
+  ['e-k9', 'e-c-taste', 'e-c-risk', 5, true],
+  ['e-k10', 'e-c-labour', 'e-c-craft', 5, false],
+  ['e-k11', 'e-c-speed', 'e-c-ritual', 0, true],
+  ['e-k12', 'e-c-archive', 'e-c-authorship', 2, true],
+  ['e-k13', 'e-c-craft', 'e-c-archive', 2, true],
+];
+export const eventSeriesConceptGraphFixture: ConceptGraphPayload = {
+  sessions: EVENT_SESSIONS.map((conversationId, i) => ({
+    conversationId,
+    order: i + 1,
+    date: EVENT_DATES[i],
+    ...(EVENT_TITLES[i] ? { title: EVENT_TITLES[i] } : {}),
+  })),
+  originPrompts: [
+    {
+      id: 'e-p1',
+      text: 'What does making something by hand still mean to you?',
+      provenance: { conversationId: EVENT_SESSIONS[0] },
+    },
+    { id: 'e-p2', text: 'What would you want kept, and what let go?', provenance: { conversationId: EVENT_SESSIONS[4] } },
+  ],
+  concepts: EVENT_CONCEPTS.map((c) => ({
+    id: c.id,
+    label: c.label,
+    provenance: { conversationId: EVENT_SESSIONS[c.events[0]] },
+    ...(c.id === 'e-c-craft' ? { origin: 'e-p1', foldedFrom: ['Making', 'Handiwork', 'Skill'] } : {}),
+    ...(c.id === 'e-c-memory' ? { origin: 'e-p2' } : {}),
+    ...(c.id === 'e-c-labour' ? { foldedFrom: ['Unseen effort'] } : {}),
+  })),
+  contributions: EVENT_LINKS.map(([id, a, b, event, quoted]) => ({
+    id,
+    kind: 'bears on',
+    concepts: [a, b],
+    ...(quoted ? { statement: `A remark from event ${event + 1} about how ${a.slice(4)} and ${b.slice(4)} meet.` } : {}),
+    provenance: { conversationId: EVENT_SESSIONS[event] },
+  })),
+  foldedConcepts: [
+    {
+      id: 'ef-making',
+      label: 'Making',
+      foldedInto: 'e-c-craft',
+      gloss: 'The act itself, before anyone judges what came of it.',
+      conversationIds: EVENT_SESSIONS.slice(0, 6),
+      contributions: ['e-k1', 'e-k2', 'e-k5'],
+    },
+    {
+      id: 'ef-handiwork',
+      label: 'Handiwork',
+      foldedInto: 'e-c-craft',
+      gloss: 'What shows the hand that made it.',
+      conversationIds: [EVENT_SESSIONS[1], EVENT_SESSIONS[4]],
+      contributions: ['e-k8'],
+    },
+    {
+      id: 'ef-skill',
+      label: 'Skill',
+      foldedInto: 'e-c-craft',
+      conversationIds: [EVENT_SESSIONS[0], EVENT_SESSIONS[2], EVENT_SESSIONS[3], EVENT_SESSIONS[5]],
+      contributions: ['e-k10'],
+    },
+    {
+      id: 'ef-unseen',
+      label: 'Unseen effort',
+      foldedInto: 'e-c-labour',
+      gloss: 'Work that only shows when it is missing.',
+      conversationIds: [EVENT_SESSIONS[2]],
+      contributions: ['e-k4'],
+    },
+  ],
+};
+
 /* A small seeded generator, so the fixtures below are the same on every run and in every test. */
 function seeded(seed: number) {
   let a = seed;
@@ -369,6 +471,12 @@ function seeded(seed: number) {
  */
 const LONG_SESSIONS = Array.from({ length: 9 }, (_, i) => `6733fe79ca20209f1fa03${String(i).padStart(3, '0')}`);
 export const longSeriesConceptGraphFixture: ConceptGraphPayload = {
+  // Dates across three months, so the filter groups its sessions by month once there are more than six.
+  sessions: LONG_SESSIONS.map((conversationId, i) => ({
+    conversationId,
+    order: i + 1,
+    date: `2026-${String(8 + Math.floor(i / 3)).padStart(2, '0')}-${String(5 + (i % 3) * 8).padStart(2, '0')}`,
+  })),
   originPrompts: [
     { id: 'l-p1', text: 'What did the first session leave unsettled?', provenance: { conversationId: LONG_SESSIONS[0] } },
   ],

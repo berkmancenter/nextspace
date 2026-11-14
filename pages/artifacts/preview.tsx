@@ -6,6 +6,7 @@ import {
   conceptGraphFixture,
   denseConceptGraphFixture,
   emptyConceptGraphFixture,
+  eventSeriesConceptGraphFixture,
   foldedConceptGraphFixture,
   longSeriesConceptGraphFixture,
   minimalConceptGraphFixture,
@@ -74,8 +75,15 @@ export default function ArtifactPreviewPage() {
         </Section>
 
         <Section
+          title="A six-event series"
+          note="Six events with a spread of optics: Craft is in all six, Speed and Risk in one, the rest in two to four. Each star's ring has one arc per event it came up in, and every session mark carries its number as well as its colour. Select Craft: its folded members come up in different subsets of the six events. The Show menu lists the events by date; events 2 and 5 have titles."
+        >
+          <ConceptGraphView payload={eventSeriesConceptGraphFixture} />
+        </Section>
+
+        <Section
           title="A series past eight sessions"
-          note="Nine sessions, one more than there are session colours, so the ninth reuses the first colour. Rings are always solid; dashed is reserved for summary only."
+          note="Nine sessions, one more than there are session colours, so the ninth reuses the first colour; the number on every mark tells them apart. The Show menu groups past six sessions by month. Rings are always solid; dashed is reserved for summary only."
         >
           <ConceptGraphView payload={longSeriesConceptGraphFixture} />
         </Section>
