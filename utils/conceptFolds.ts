@@ -146,3 +146,132 @@ export function foldRing(
     overflow: Math.max(0, records.length - kept.length),
   };
 }
+
+export interface LabelBox {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+export interface RingLabel {
+  id: string;
+  /** What to draw: the label, cut with an ellipsis when it would not fit. */
+  text: string;
+  /** The whole label, for hover, focus and the accessible name. */
+  full: string;
+  truncated: boolean;
+  anchor: 'start' | 'middle' | 'end';
+  /** Offset from the child's own position, in sky units. */
+  dx: number;
+  dy: number;
+}
+
+export interface RingLabelOptions {
+  /** The stage's drawable area, in sky units. Labels are kept inside it. */
+  bounds: LabelBox;
+  /** Boxes labels should stay off (the survivor's own label). */
+  obstacles?: LabelBox[];
+  /** The child whose whole label is being shown (hover or focus); it ignores the other labels. */
+  fullFor?: string | null;
+  charWidth?: number;
+  maxChars?: number;
+}
+
+const LABEL_GAP = 10;
+const LABEL_ASCENT = 10;
+const LABEL_DESCENT = 3;
+const MIN_CHARS = 6;
+
+const cut = (s: string, chars: number) => (s.length <= chars ? s : `${s.slice(0, Math.max(chars - 1, 1)).trimEnd()}…`);
+const overlaps = (a: LabelBox, b: LabelBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** Box of the survivor's own (centred, possibly multi-line) label, so ring labels can keep off it. */
+export function survivorLabelBox(centre: Point, radius: number, lines: string[], charWidth = 6.8): LabelBox {
+  const w = Math.max(0, ...lines.map((l) => l.length)) * charWidth;
+  return {
+    x0: centre.x - w / 2,
+    x1: centre.x + w / 2,
+    y0: centre.y + radius + 4,
+    y1: centre.y + radius + 16 + (Math.max(lines.length, 1) - 1) * 15 + LABEL_DESCENT,
+  };
+}
+
+/**
+ * Where each ring child's label goes. A label sits on the outside of the ring; near the stage edge it flips to
+ * the other side, and when neither side has room it is cut to fit (the whole label is still available on hover
+ * or focus via `fullFor`). Labels that would land on another label, a child, or an obstacle are nudged up or
+ * down in steps until they clear. Pure, so it is tested without a canvas.
+ */
+export function layoutRingLabels(
+  placed: FoldRing['placed'],
+  centre: Point,
+  { bounds, obstacles = [], fullFor = null, charWidth = 6.4, maxChars = 26 }: RingLabelOptions,
+): RingLabel[] {
+  const taken: LabelBox[] = [
+    ...obstacles,
+    ...placed.map((c) => ({ x0: c.position.x - 6, x1: c.position.x + 6, y0: c.position.y - 6, y1: c.position.y + 6 })),
+  ];
+  const result = new Map<string, RingLabel>();
+
+  const place = (child: FoldRing['placed'][number], full: boolean, avoid: LabelBox[]): RingLabel => {
+    const { x: px, y: py } = child.position;
+    const ddx = px - centre.x;
+    const ddy = py - centre.y;
+    let anchor: RingLabel['anchor'] = Math.abs(ddx) < 8 ? 'middle' : ddx > 0 ? 'start' : 'end';
+    const limit = full ? Infinity : maxChars;
+    const room = (a: RingLabel['anchor']) =>
+      a === 'start'
+        ? bounds.x1 - (px + LABEL_GAP)
+        : a === 'end'
+          ? px - LABEL_GAP - bounds.x0
+          : 2 * Math.min(px - bounds.x0, bounds.x1 - px);
+    const fits = (a: RingLabel['anchor'], n: number) => n * charWidth <= room(a);
+    const want = Math.min(child.label.length, limit);
+    if (!fits(anchor, want) && anchor !== 'middle') {
+      const other = anchor === 'start' ? 'end' : 'start';
+      if (fits(other, want) || room(other) > room(anchor)) anchor = other;
+    }
+    let chars = want;
+    if (!fits(anchor, chars)) chars = Math.max(MIN_CHARS, Math.floor(room(anchor) / charWidth));
+    const text = chars >= child.label.length ? child.label : cut(child.label, chars);
+    const w = text.length * charWidth;
+    const dx = anchor === 'middle' ? 0 : anchor === 'start' ? LABEL_GAP : -LABEL_GAP;
+    const baseDy = anchor === 'middle' ? (ddy > 0 ? 18 : -12) : 4;
+    const boxAt = (dy: number): LabelBox => {
+      const x = px + dx;
+      const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+      return { x0, x1: x0 + w, y0: py + dy - LABEL_ASCENT, y1: py + dy + LABEL_DESCENT };
+    };
+    const inside = (b: LabelBox) => b.y0 >= bounds.y0 && b.y1 <= bounds.y1;
+    const candidates = [0, 13, -13, 26, -26, 39, -39].map((n) => baseDy + n);
+    const dy =
+      candidates.find((c) => {
+        const b = boxAt(c);
+        // Judged on the box without the child's own dot, which the label sits beside by design.
+        return inside(b) && !avoid.some((o) => overlaps(b, o));
+      }) ??
+      candidates.find((c) => inside(boxAt(c))) ??
+      baseDy;
+    return { id: child.id, text, full: child.label, truncated: text !== child.label, anchor, dx, dy };
+  };
+
+  const dots = (id: string) => taken.filter((_, i) => i < obstacles.length || placed[i - obstacles.length]?.id !== id);
+  for (const child of placed) {
+    if (child.id === fullFor) continue;
+    const label = place(child, false, dots(child.id));
+    result.set(child.id, label);
+    const w = label.text.length * charWidth;
+    const x = child.position.x + label.dx;
+    const x0 = label.anchor === 'start' ? x : label.anchor === 'end' ? x - w : x - w / 2;
+    taken.push({
+      x0,
+      x1: x0 + w,
+      y0: child.position.y + label.dy - LABEL_ASCENT,
+      y1: child.position.y + label.dy + LABEL_DESCENT,
+    });
+  }
+  const chosen = placed.find((c) => c.id === fullFor);
+  if (chosen) result.set(chosen.id, place(chosen, true, []));
+  return placed.map((c) => result.get(c.id)!);
+}

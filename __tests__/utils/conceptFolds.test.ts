@@ -7,10 +7,13 @@ import {
   foldedById,
   foldsBySurvivor,
   hashId,
+  layoutRingLabels,
   plainFoldedLabels,
   searchConcepts,
+  survivorLabelBox,
 } from '../../utils/conceptFolds';
 import { GraphFoldedConcept } from '../../types.internal';
+import { polarPoint } from '../../utils/conceptSky';
 
 const payload = foldedConceptGraphFixture;
 const folds = foldsBySurvivor(payload);
@@ -127,5 +130,92 @@ describe('foldRing', () => {
 
   it('handles no children', () => {
     expect(foldRing(center, 's-c-trust', [])).toEqual({ placed: [], overflow: 0 });
+  });
+});
+
+describe('layoutRingLabels', () => {
+  const bounds = { x0: 6, x1: 994, y0: -30, y1: 710 };
+  // Positions are clamped the way ConceptGraphView clamps them, so a star at the edge keeps its children on stage.
+  const place = (centre: { x: number; y: number }, labels: string[], start = 0.3) =>
+    Array.from({ length: labels.length }, (_, i) => {
+      const at = polarPoint(centre, FOLD_RING_RADIUS, start + (i * Math.PI * 2) / labels.length);
+      return {
+        id: `m${i}`,
+        label: labels[i],
+        position: { x: Math.min(976, Math.max(24, at.x)), y: Math.min(666, Math.max(14, at.y)) },
+      };
+    });
+  const boxOf = (l: ReturnType<typeof layoutRingLabels>[number], p: { x: number; y: number }, charWidth = 6.4) => {
+    const w = l.text.length * charWidth;
+    const x = p.x + l.dx;
+    const x0 = l.anchor === 'start' ? x : l.anchor === 'end' ? x - w : x - w / 2;
+    return { x0, x1: x0 + w, y0: p.y + l.dy - 10, y1: p.y + l.dy + 3 };
+  };
+  const overlap = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a) =>
+    a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+  it('keeps every label inside the stage near the right and left edges, flipping side or cutting to fit', () => {
+    for (const centre of [
+      { x: 990, y: 300 },
+      { x: 14, y: 300 },
+      { x: 500, y: 2 },
+      { x: 500, y: 690 },
+    ]) {
+      const placed = place(centre, ['Representation versus authenticity', 'Doubt', 'Second-guessing', 'Verification']);
+      const out = layoutRingLabels(placed, centre, { bounds });
+      out.forEach((l, i) => {
+        const b = boxOf(l, placed[i].position);
+        expect(b.x0).toBeGreaterThanOrEqual(bounds.x0 - 0.01);
+        expect(b.x1).toBeLessThanOrEqual(bounds.x1 + 0.01);
+        expect(b.y0).toBeGreaterThanOrEqual(bounds.y0);
+        expect(b.y1).toBeLessThanOrEqual(bounds.y1);
+      });
+    }
+  });
+
+  it('keeps the labels of a four-member ring off one another and off the survivor label', () => {
+    for (const start of [0, 0.4, 0.8, 1.2, 2.1]) {
+      const centre = { x: 500, y: 340 };
+      const placed = place(centre, ['Representation', 'Authenticity', 'Provenance and trust', 'Simulation'], start);
+      const survivor = survivorLabelBox(centre, 8, ['Generative ghosts']);
+      const out = layoutRingLabels(placed, centre, { bounds, obstacles: [survivor] });
+      const boxes = out.map((l, i) => boxOf(l, placed[i].position));
+      for (let i = 0; i < boxes.length; i++) {
+        expect(overlap(boxes[i], survivor)).toBe(false);
+        for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i], boxes[j])).toBe(false);
+      }
+    }
+  });
+
+  it('cuts a long label, offers the whole label for hover and focus, and leaves short ones alone', () => {
+    const centre = { x: 500, y: 300 };
+    const long = 'A really rather long folded concept label that runs on';
+    const placed = place(centre, [long], 0);
+    const [cutOne] = layoutRingLabels(placed, centre, { bounds });
+    expect(cutOne.truncated).toBe(true);
+    expect(cutOne.text.endsWith('…')).toBe(true);
+    expect(cutOne.full).toBe(long);
+    const [whole] = layoutRingLabels(placed, centre, { bounds, fullFor: 'm0' });
+    expect(whole).toMatchObject({ text: long, truncated: false });
+    const roomy = layoutRingLabels(place(centre, ['Doubt']), centre, { bounds });
+    expect(roomy[0]).toMatchObject({ text: 'Doubt', truncated: false });
+  });
+
+  it('cuts to the room that is left when neither side of the child has enough', () => {
+    const narrow = { x0: 0, x1: 150, y0: -30, y1: 710 };
+    const centre = { x: 75, y: 300 };
+    const placed = [{ id: 'm0', label: 'A label far wider than this little stage', position: { x: 137, y: 300 } }];
+    const [l] = layoutRingLabels(placed, centre, { bounds: narrow });
+    expect(l.truncated).toBe(true);
+    expect(boxOf(l, placed[0].position).x0).toBeGreaterThanOrEqual(0);
+  });
+
+  it('is stable: the same input gives the same layout, and hovering one child leaves the others alone', () => {
+    const centre = { x: 500, y: 340 };
+    const placed = place(centre, ['One', 'Two', 'Three', 'Four']);
+    const a = layoutRingLabels(placed, centre, { bounds });
+    const b = layoutRingLabels(placed, centre, { bounds, fullFor: 'm1' });
+    expect(layoutRingLabels(placed, centre, { bounds })).toEqual(a);
+    expect(b.filter((l) => l.id !== 'm1')).toEqual(a.filter((l) => l.id !== 'm1'));
   });
 });

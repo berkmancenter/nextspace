@@ -1,6 +1,6 @@
-import React, { memo, useEffect, useId, useMemo, useRef } from 'react';
+import React, { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Box } from '@mui/material';
-import { FOLD_RING_RADIUS, FoldRing, foldCount } from '../../../utils/conceptFolds';
+import { FOLD_RING_RADIUS, FoldRing, foldCount, layoutRingLabels, survivorLabelBox } from '../../../utils/conceptFolds';
 import {
   ContributionPlacement,
   FocusSet,
@@ -108,6 +108,8 @@ export const SkyCanvas = memo(function SkyCanvas({
   const uid = useId();
   const glowId = `${uid}-glow`;
   const skyId = `${uid}-bg`;
+  // The ring child under the pointer or focus: its label is shown whole, even when it was cut to fit.
+  const [ringHoverId, setRingHoverId] = useState<string | null>(null);
 
   const placements = useMemo(() => placeContributions(model, positions), [model, positions]);
   const placementById = useMemo(() => new Map(placements.map((p) => [p.id, p])), [placements]);
@@ -539,6 +541,19 @@ export const SkyCanvas = memo(function SkyCanvas({
           <g data-fold-ring={expansion.survivorId}>
             {(() => {
               const centre = positions.get(expansion.survivorId)!;
+              const survivor = scene.concepts.get(expansion.survivorId);
+              const survivorR = starRadius(model.degree.get(expansion.survivorId) ?? 0);
+              const ringLabels = new Map(
+                layoutRingLabels(expansion.placed, centre, {
+                  bounds: { x0: 6, x1: G.viewBox.width - 6, y0: -VIEW_PAD + 6, y1: G.viewBox.height + VIEW_PAD - 6 },
+                  obstacles: survivor ? [survivorLabelBox(centre, survivorR, conceptLabelLines(survivor.label))] : [],
+                  fullFor: ringHoverId,
+                }).map((l) => [l.id, l]),
+              );
+              // The hovered child draws last so its whole label sits over its neighbours.
+              const ordered = [...expansion.placed].sort(
+                (a, b) => Number(a.id === ringHoverId) - Number(b.id === ringHoverId),
+              );
               return (
                 <>
                   <circle
@@ -552,14 +567,9 @@ export const SkyCanvas = memo(function SkyCanvas({
                     strokeDasharray="2 4"
                     style={{ pointerEvents: 'none' }}
                   />
-                  {expansion.placed.map((child) => {
+                  {ordered.map((child) => {
                     const chosen = foldedId === child.id;
-                    // Labels sit on the outside of the ring so they never cross the star.
-                    const dx = child.position.x - centre.x;
-                    const dy = child.position.y - centre.y;
-                    const anchor = Math.abs(dx) < 8 ? 'middle' : dx > 0 ? 'start' : 'end';
-                    const labelDx = anchor === 'middle' ? 0 : dx > 0 ? 10 : -10;
-                    const labelDy = anchor === 'middle' ? (dy > 0 ? 18 : -12) : 4;
+                    const label = ringLabels.get(child.id)!;
                     return (
                       <g
                         key={child.id}
@@ -569,6 +579,10 @@ export const SkyCanvas = memo(function SkyCanvas({
                         role="button"
                         tabIndex={0}
                         aria-label={`${child.label}, folded into ${expansion.survivorLabel}`}
+                        onPointerEnter={() => setRingHoverId(child.id)}
+                        onPointerLeave={() => setRingHoverId((id) => (id === child.id ? null : id))}
+                        onFocus={() => setRingHoverId(child.id)}
+                        onBlur={() => setRingHoverId((id) => (id === child.id ? null : id))}
                         aria-pressed={chosen}
                         onClick={() => onOpenFolded?.(child.id)}
                         onKeyDown={(e) => {
@@ -597,9 +611,9 @@ export const SkyCanvas = memo(function SkyCanvas({
                         )}
                         <circle r={FOLD_CHILD_RADIUS} fill={cgVar('star')} />
                         <text
-                          x={labelDx}
-                          y={labelDy}
-                          textAnchor={anchor}
+                          x={label.dx}
+                          y={label.dy}
+                          textAnchor={label.anchor}
                           fill={cgVar('textPrimary')}
                           fontSize={12}
                           stroke={cgVar('surfaceSky')}
@@ -608,7 +622,7 @@ export const SkyCanvas = memo(function SkyCanvas({
                           paintOrder="stroke"
                           style={{ pointerEvents: 'none', fontFamily: 'var(--cg-font-sans)' }}
                         >
-                          {child.label.length > 22 ? `${child.label.slice(0, 21).trimEnd()}…` : child.label}
+                          {label.text}
                         </text>
                       </g>
                     );
