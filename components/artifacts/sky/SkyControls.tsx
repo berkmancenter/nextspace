@@ -59,7 +59,16 @@ export function SkyControls({ scene, view, filter, onView, onFilter, onSearchPic
       {scene.sessionCount >= 2 && (
         <Box
           component="label"
-          sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, fontSize: 13, color: cgVar('textSecondary') }}
+          // minWidth 0 and a 100% cap let the select shrink with the card instead of pushing it wider on a phone.
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 1,
+            fontSize: 13,
+            color: cgVar('textSecondary'),
+            minWidth: 0,
+            maxWidth: '100%',
+          }}
         >
           Show
           <Box
@@ -70,6 +79,9 @@ export function SkyControls({ scene, view, filter, onView, onFilter, onSearchPic
             }
             sx={{
               minHeight: skyShape.targetMin,
+              minWidth: 0,
+              maxWidth: '100%',
+              textOverflow: 'ellipsis',
               px: 1.5,
               border: `1px solid ${cgVar('borderStrong')}`,
               borderRadius: `${skyShape.radiusMd}px`,

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactNode } from 'react';
 import { Box, useMediaQuery } from '@mui/material';
 import { ConceptGraphPayload } from '../../types.internal';
@@ -11,6 +11,7 @@ import { SkyControls } from './sky/SkyControls';
 import { SkyLegend } from './sky/SkyLegend';
 import { SkyList } from './sky/SkyList';
 import { SkyPanel, SkyView } from './sky/SkyPanel';
+import { chipSx } from './sky/styles';
 import SkyStyle from './sky/SkyStyle';
 import SkyViewStyle from './sky/SkyViewStyle';
 import { analyticsName, buildScene, nodeKind } from './sky/scene';
@@ -269,6 +270,41 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape' && selectedId) deselect('escape');
   };
+  // Escape from anywhere else on the page (focus on the body, say, after a click on a chip that then swapped
+  // away) still clears the selection and any open folded member. Keys inside the card are handled by onKeyDown
+  // above, so they are skipped here; text fields, selects and open dialogs keep their own Escape.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const target = e.target as Element | null;
+      if (target && rootRef.current?.contains(target)) return;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="listbox"]')) return;
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+      deselect('escape');
+    };
+    window.addEventListener('keydown', onWindowKey);
+    return () => window.removeEventListener('keydown', onWindowKey);
+  }, [selectedId, deselect]);
+  // The sky draws its labels at a size that suits a wide card; on a phone they shrink past reading.
+  const narrowHint =
+    narrow && view !== 'list' ? (
+      <Box
+        role="note"
+        sx={{ fontSize: 13, color: cgVar('textSecondary'), display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
+      >
+        Labels are small at this width.
+        <Box
+          component="button"
+          type="button"
+          onClick={() => changeView('list')}
+          sx={{ ...chipSx, minHeight: skyShape.targetMin }}
+        >
+          Switch to the list
+        </Box>
+      </Box>
+    ) : null;
   // A click on empty sky, or on the card around it, puts the graph back as it was: nothing selected, nothing
   // dimmed. Anything you can act on, the reading panel you may be reading, and the dialogs opened from here
   // (which bubble through React even though they render elsewhere) are left alone.
@@ -288,7 +324,7 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   // the feedback row stacked in a column beside it, so nothing is below the fold.
   if (fit) {
     return (
-      <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Box ref={rootRef} sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
         <SkyStyle />
         <SkyViewStyle />
         <Box
@@ -347,7 +383,7 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   }
 
   return (
-    <Box>
+    <Box ref={rootRef}>
       <SkyStyle />
       <SkyViewStyle />
       {header && <Box sx={{ mb: 1.5 }}>{header}</Box>}
@@ -364,6 +400,7 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
               listView
             ) : (
               <>
+                {narrowHint}
                 <Box sx={frameSx}>{canvas}</Box>
                 <SkyLegend scene={scene} />
               </>

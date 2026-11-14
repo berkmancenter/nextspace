@@ -106,6 +106,13 @@ export function SkyPanel({
       panelRef.current?.focus({ preventScroll: true });
     }
   }, [foldedKey]);
+  // The panel is one scroller reused for every selection, so a new star would otherwise open part way down
+  // whatever was read last. Back from a chip is a new view too.
+  const selectionKey = selectedId ?? '';
+  useEffect(() => {
+    panelRef.current?.scrollTo?.({ top: 0 });
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [selectionKey, foldedKey]);
   const chip = (id: string) => (
     <Box component="button" type="button" key={id} sx={chipSx} onClick={() => onSelect(id)}>
       {conceptLabel(scene, id)}
@@ -534,7 +541,8 @@ function FoldedSubview({
         </Box>
         {statements.length === 0 && (
           <Box component="p" sx={noteSx}>
-            No statements were kept for this one. It is read through {survivorLabel}.
+            Nothing was quoted for this one on its own. It came up as part of the conversation about {survivorLabel}, so read{' '}
+            {survivorLabel} for the surrounding statements.
           </Box>
         )}
         {statements.map((kid) => {
