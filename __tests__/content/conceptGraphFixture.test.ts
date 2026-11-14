@@ -2,6 +2,7 @@ import {
   conceptGraphFixture,
   denseConceptGraphFixture,
   emptyConceptGraphFixture,
+  eventSeriesConceptGraphFixture,
   longSeriesConceptGraphFixture,
   minimalConceptGraphFixture,
   seriesConceptGraphFixture,
@@ -15,6 +16,7 @@ const fixtures: [string, ConceptGraphPayload][] = [
   ['emptyConceptGraphFixture', emptyConceptGraphFixture],
   ['seriesConceptGraphFixture', seriesConceptGraphFixture],
   ['longSeriesConceptGraphFixture', longSeriesConceptGraphFixture],
+  ['eventSeriesConceptGraphFixture', eventSeriesConceptGraphFixture],
   ['denseConceptGraphFixture', denseConceptGraphFixture],
 ];
 
