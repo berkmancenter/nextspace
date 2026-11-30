@@ -394,6 +394,9 @@ export interface GraphSession {
   title?: string;
   /* ISO date. */
   date?: string;
+  /* The event's own concept graph (a conversation-scoped artifact), readable with the series passcode.
+     Absent when the event has no graph, or the series version predates the field. */
+  artifactId?: string;
 }
 /* A concept folded into a surface concept to keep the sky at its size cap, kept as its own record so a
    reader can still open it. Optional and ahead of the generated spec like `foldedFrom`: v1-v6 graphs carry

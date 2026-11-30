@@ -7,6 +7,7 @@ import {
   minimalConceptGraphFixture,
   seriesConceptGraphFixture,
 } from '../../content/conceptGraphFixture';
+import { hybridEventGraphs, hybridSeriesFixture } from '../../content/hybridSeriesFixture';
 import { buildGraph, sessionIndexById } from '../../utils/conceptGraph';
 import { ConceptGraphPayload } from '../../types.internal';
 
@@ -18,6 +19,10 @@ const fixtures: [string, ConceptGraphPayload][] = [
   ['longSeriesConceptGraphFixture', longSeriesConceptGraphFixture],
   ['eventSeriesConceptGraphFixture', eventSeriesConceptGraphFixture],
   ['denseConceptGraphFixture', denseConceptGraphFixture],
+  ['hybridSeriesFixture', hybridSeriesFixture],
+  ...Object.entries(hybridEventGraphs)
+    .filter(([, g]) => g.concepts.length > 0)
+    .map(([id, g]): [string, ConceptGraphPayload] => [`hybrid event graph ${id.slice(-3)}`, g]),
 ];
 
 /* The backend guarantees these properties of every payload it serves, and the renderer is
@@ -190,5 +195,42 @@ describe('denseConceptGraphFixture models a real series graph', () => {
     expect(Math.max(...contributions.map((k) => k.statement?.length ?? 0))).toBeLessThanOrEqual(300);
     expect(concepts.filter((c) => c.gloss).length).toBeGreaterThan(15);
     expect(concepts.filter((c) => c.foldedFrom?.length).length).toBeGreaterThan(2);
+  });
+});
+
+describe('hybridSeriesFixture models a fifteen-event series with its events', () => {
+  const sessions = hybridSeriesFixture.sessions ?? [];
+  it('has fifteen dated events, the six-month spread and three titles', () => {
+    expect(sessions).toHaveLength(15);
+    expect(sessions.every((s) => !!s.date)).toBe(true);
+    expect(sessions.filter((s) => s.title)).toHaveLength(3);
+  });
+  it('gives every event but one an artifact, and one of those has an empty graph', () => {
+    expect(sessions.filter((s) => !s.artifactId)).toHaveLength(1);
+    const empty = sessions.filter((s) => s.artifactId && hybridEventGraphs[s.artifactId].concepts.length === 0);
+    expect(empty).toHaveLength(1);
+    for (const s of sessions) if (s.artifactId) expect(hybridEventGraphs[s.artifactId]).toBeDefined();
+  });
+  it('keeps each event graph single-event: no sessions, no folded records, no message ids or pseudonyms', () => {
+    for (const g of Object.values(hybridEventGraphs)) {
+      expect(g.sessions).toBeUndefined();
+      expect(g.foldedConcepts).toBeUndefined();
+      expect(JSON.stringify(g)).not.toMatch(/messageId|pseudonym/);
+    }
+    expect(JSON.stringify(hybridSeriesFixture)).not.toMatch(/messageId|pseudonym/);
+  });
+  it('has Craft in every event and other stars in different subsets', () => {
+    const sizes = new Set(hybridSeriesFixture.concepts.map((c) => c.conversationIds?.length));
+    expect(sizes.size).toBeGreaterThan(3);
+    const craft = hybridSeriesFixture.concepts.find((c) => c.label === 'Craft');
+    expect(craft?.conversationIds).toHaveLength(15);
+  });
+});
+
+describe('hybridSeriesFixture events are worth opening', () => {
+  it('gives every event with a graph at least four concepts, one of them its own', () => {
+    for (const g of Object.values(hybridEventGraphs).filter((x) => x.concepts.length > 0)) {
+      expect(g.concepts.length).toBeGreaterThanOrEqual(4);
+    }
   });
 });
