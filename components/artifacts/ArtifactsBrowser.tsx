@@ -8,6 +8,7 @@ import { ArtifactView } from './ArtifactView';
 import { GenerateGraphButton } from './GenerateGraphButton';
 import { useArtifacts } from '../../hooks/useArtifacts';
 import { trackArtifactEvent } from '../../utils/artifactAnalytics';
+import type { SeriesNav } from '../../utils/seriesEvents';
 import { Artifact, ArtifactContainer, AuthType } from '../../types.internal';
 
 /** The page's own header (the navigation bar) and footer, which the graph's one-screen layout sits between. */
@@ -23,6 +24,9 @@ const PAGE_CHROME_PX = 64 + 72;
  * @property onSelectArtifact - Called when the reader opens another artifact.
  * @property onPasscodeSubmit - Called with a passcode typed into the prompt.
  * @property emptyMessage - What to say when the container has published nothing.
+ * @property seriesNav - A topic page only: the Series / Events / one-event place the reader is at (see utils/seriesEvents).
+ * @property onSeriesNav - Called to move between those.
+ * @property seriesHrefFor - The deep-link address of such a place.
  */
 interface ArtifactsBrowserProps {
   container: ArtifactContainer | null;
@@ -33,6 +37,9 @@ interface ArtifactsBrowserProps {
   onSelectArtifact: (artifactId: string) => void;
   onPasscodeSubmit: (passcode: string) => void;
   emptyMessage: string;
+  seriesNav?: SeriesNav;
+  onSeriesNav?: (next: SeriesNav) => void;
+  seriesHrefFor?: (nav: SeriesNav) => string;
 }
 
 /**
@@ -51,6 +58,9 @@ export const ArtifactsBrowser = ({
   onSelectArtifact,
   onPasscodeSubmit,
   emptyMessage,
+  seriesNav,
+  onSeriesNav,
+  seriesHrefFor,
 }: ArtifactsBrowserProps) => {
   const { artifacts, loading, error, needsPasscode, liveArtifactIds, reload } = useArtifacts({
     container,
@@ -184,6 +194,9 @@ export const ArtifactsBrowser = ({
             conversationId={container?.conversationId}
             authType={authType}
             isLive={liveArtifactIds.has(selected.id)}
+            seriesNav={seriesNav}
+            onSeriesNav={onSeriesNav}
+            seriesHrefFor={seriesHrefFor}
           />
         ) : (
           <Typography variant="body2" color="text.secondary">

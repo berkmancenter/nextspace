@@ -10,6 +10,29 @@ import { cgVar, skyShape } from './tokens';
 
 export type SkyView = 'sky' | 'orbit' | 'list';
 
+/** One entry of a group of links the panel is given to show: a link when it can be followed, plain text when not. */
+export interface PanelLink {
+  key: string;
+  label: string;
+  /** What a link is followed to; also makes it a real anchor, so it can be copied or opened in a new tab. */
+  href?: string;
+  /** Without this the entry is plain text, e.g. an event that has no graph to open. */
+  onClick?: () => void;
+  /** A short aside after the label ("no map yet"). */
+  note?: string;
+}
+export interface PanelLinkGroup {
+  heading: string;
+  /** A line under the links, e.g. that they were matched by wording and may be incomplete. */
+  note?: string;
+  links: PanelLink[];
+}
+/** Links to other views of the same series, which the panel shows for a selected concept or an open member. */
+export interface PanelLinks {
+  forConcept?: (conceptId: string) => PanelLinkGroup | null;
+  forMember?: (memberId: string) => PanelLinkGroup | null;
+}
+
 interface SkyPanelProps {
   scene: SkyScene;
   selectedId: string | null;
@@ -32,6 +55,8 @@ interface SkyPanelProps {
   /** False in the list, which nests its folded children already. */
   canExpand?: boolean;
   onToggleExpand?: () => void;
+  /** Links out to other views (the series' events, or a series theme), when this graph is part of a hybrid. */
+  links?: PanelLinks;
   /** Take the rest of the height of a column that is exactly one window tall, and scroll inside it. */
   fill?: boolean;
 }
@@ -87,6 +112,7 @@ export function SkyPanel({
   folded = null,
   onOpenFolded,
   onBackFromFolded,
+  links,
   expanded = false,
   canExpand = false,
   onToggleExpand,
@@ -161,6 +187,7 @@ export function SkyPanel({
         scene={scene}
         folded={folded}
         survivorLabel={conceptLabel(scene, folded.foldedInto)}
+        linkGroup={links?.forMember?.(folded.id)}
         onBack={() => onBackFromFolded?.()}
         closeButton={closeButton}
       />
@@ -221,6 +248,7 @@ export function SkyPanel({
             </Chips>
           </Box>
         )}
+        <LinkGroupView group={links?.forConcept?.(concept.id)} />
         {concept.origin && scene.prompts.has(concept.origin) && (
           <Section>
             <Box sx={mutedEyebrowSx}>Origin prompt</Box>
@@ -508,12 +536,14 @@ function FoldedSubview({
   scene,
   folded,
   survivorLabel,
+  linkGroup,
   onBack,
   closeButton,
 }: {
   scene: SkyScene;
   folded: GraphFoldedConcept;
   survivorLabel: string;
+  linkGroup?: PanelLinkGroup | null;
   onBack: () => void;
   closeButton: (label: string) => ReactNode;
 }) {
@@ -530,6 +560,7 @@ function FoldedSubview({
         </Box>
       )}
       <SessionDots scene={scene} conversationIds={folded.conversationIds ?? []} />
+      <LinkGroupView group={linkGroup} />
       <Section>
         <Box sx={mutedEyebrowSx}>
           {statements.length === 0
@@ -571,5 +602,58 @@ function FoldedSubview({
         {closeButton('Close concept')}
       </Box>
     </>
+  );
+}
+
+/** A group of links to other views, as chips: real anchors when they have an address, so they can be shared. */
+function LinkGroupView({ group }: { group?: PanelLinkGroup | null }) {
+  if (!group || group.links.length === 0) return null;
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }} data-panel-links>
+      <Box sx={mutedEyebrowSx}>{group.heading}</Box>
+      <Chips>
+        {group.links.map((l) => {
+          const text = (
+            <>
+              {l.label}
+              {l.note && <Box component="span" sx={{ opacity: 0.7 }}>{` \u00b7 ${l.note}`}</Box>}
+            </>
+          );
+          if (!l.onClick) {
+            return (
+              <Box component="span" key={l.key} sx={{ ...plainChipSx }}>
+                {text}
+              </Box>
+            );
+          }
+          const go = l.onClick;
+          return l.href ? (
+            <Box
+              component="a"
+              key={l.key}
+              href={l.href}
+              sx={{ ...chipSx, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
+              onClick={(e: React.MouseEvent) => {
+                // A plain click stays in the page; a modified one (new tab, copy) keeps the address.
+                if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                go();
+              }}
+            >
+              {text}
+            </Box>
+          ) : (
+            <Box component="button" type="button" key={l.key} sx={chipSx} onClick={go}>
+              {text}
+            </Box>
+          );
+        })}
+      </Chips>
+      {group.note && (
+        <Box component="p" sx={{ ...noteSx, m: 0 }}>
+          {group.note}
+        </Box>
+      )}
+    </Box>
   );
 }

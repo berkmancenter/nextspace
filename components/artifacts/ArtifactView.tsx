@@ -1,16 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Alert, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Typography } from '@mui/material';
 import HistoryIcon from '@mui/icons-material/History';
 import { ArtifactVersionHistory, formatStamp } from './ArtifactVersionHistory';
 import { DocumentArtifactView } from './DocumentArtifactView';
+import { fetchArtifact } from '../../utils';
 import { trackArtifactEvent } from '../../utils/artifactAnalytics';
+import type { SeriesNav } from '../../utils/seriesEvents';
 import { Artifact, ArtifactVersion, AuthType, ConceptGraphPayload, DocumentPayload } from '../../types.internal';
 
 /* The graph renderer pulls in d3's force, zoom and scale modules and measures the DOM to
    lay itself out, so it is loaded on demand and never on the server. A conversation whose
    only artifact is a document never downloads any of it. */
 const ConceptGraphView = dynamic(() => import('./ConceptGraphView').then((m) => m.ConceptGraphView), {
+  ssr: false,
+  loading: () => (
+    <Typography variant="body2" color="text.secondary">
+      Loading graph…
+    </Typography>
+  ),
+});
+
+const SeriesHybridView = dynamic(() => import('./SeriesHybridView').then((m) => m.SeriesHybridView), {
   ssr: false,
   loading: () => (
     <Typography variant="body2" color="text.secondary">
@@ -26,6 +37,9 @@ const ConceptGraphView = dynamic(() => import('./ConceptGraphView').then((m) => 
  * @property conversationId - The conversation the artifact belongs to, for analytics attribution. Absent on a series.
  * @property authType - The reader's auth type. The raw generation error is server text, so only an admin sees it.
  * @property isLive - True when a new version of this artifact arrived over the socket during this visit.
+ * @property seriesNav - On a series page: whether the Series sky, the Events list or one event is showing. Without it a series graph is just the sky.
+ * @property onSeriesNav - Called to move between those.
+ * @property seriesHrefFor - The deep-link address of a place on the series page, so links to it can be real anchors.
  */
 interface ArtifactViewProps {
   artifact: Artifact;
@@ -33,6 +47,9 @@ interface ArtifactViewProps {
   conversationId?: string;
   authType?: AuthType;
   isLive?: boolean;
+  seriesNav?: SeriesNav;
+  onSeriesNav?: (next: SeriesNav) => void;
+  seriesHrefFor?: (nav: SeriesNav) => string;
 }
 
 const TYPE_LABEL: Record<string, string> = {
@@ -48,7 +65,16 @@ const TYPE_LABEL: Record<string, string> = {
  * latest version they simply see the new one; when they have stepped back into the history
  * the view stays where they put it and the arrival is offered as a link rather than taken.
  */
-export const ArtifactView = ({ artifact, artifactPasscode, conversationId, authType, isLive }: ArtifactViewProps) => {
+export const ArtifactView = ({
+  artifact,
+  artifactPasscode,
+  conversationId,
+  authType,
+  isLive,
+  seriesNav,
+  onSeriesNav,
+  seriesHrefFor,
+}: ArtifactViewProps) => {
   const [viewingVersion, setViewingVersion] = useState<ArtifactVersion | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -76,6 +102,15 @@ export const ArtifactView = ({ artifact, artifactPasscode, conversationId, authT
     track('version_select', 'latest', artifact.currentVersionNumber);
   };
 
+  // An event's own graph is another artifact, read with the series' passcode (the backend lets it).
+  const loadEvent = useCallback(
+    async (artifactId: string) => {
+      const event = await fetchArtifact(artifactId, artifactPasscode);
+      return (event.currentVersion?.payload as ConceptGraphPayload | undefined) ?? null;
+    },
+    [artifactPasscode],
+  );
+
   const historyPanel = (
     <ArtifactVersionHistory
       artifact={artifact}
@@ -92,67 +127,82 @@ export const ArtifactView = ({ artifact, artifactPasscode, conversationId, authT
   // A concept graph fills the window, so its heading is folded into the reading column beside the sky and the
   // history opens over it. Colours are inherited: the heading sits on the dark sky or, on a narrow screen, above it.
   if (artifact.type === 'ConceptGraphArtifact' && version) {
+    const graph = version.payload as ConceptGraphPayload;
+    // Only the series graph has events to switch to; a conversation's own graph is just the sky.
+    const hybrid = artifact.scope === 'topic' && !!seriesNav && !!onSeriesNav && (graph.sessions?.length ?? 0) > 0;
+    const heading = (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, color: 'inherit' }}>
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+          <Typography variant="subtitle1" component="h1" sx={{ fontWeight: 600, lineHeight: 1.25 }}>
+            {artifact.title}
+          </Typography>
+          {isLive && !isHistorical && (
+            <Chip size="small" variant="outlined" label="updated just now" sx={{ color: 'inherit' }} />
+          )}
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <Typography variant="caption" sx={{ opacity: 0.75 }}>
+            Version {version.versionNumber ?? artifact.currentVersionNumber}
+            {version.createdAt ? ` · ${formatStamp(version.createdAt)}` : ''}
+          </Typography>
+          <Button
+            size="small"
+            color="inherit"
+            startIcon={<HistoryIcon />}
+            onClick={openHistory}
+            sx={{ minWidth: 0, py: 0, textTransform: 'none' }}
+          >
+            History
+          </Button>
+        </Box>
+        {version.note && (
+          <Typography
+            variant="caption"
+            title={version.note}
+            sx={{
+              opacity: 0.75,
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}
+          >
+            {version.note}
+          </Typography>
+        )}
+        {isHistorical && (
+          <Alert
+            severity="info"
+            sx={{ py: 0 }}
+            action={
+              <Button size="small" onClick={showLatest}>
+                Latest
+              </Button>
+            }
+          >
+            Showing version {viewingVersion!.versionNumber}. Version {artifact.currentVersionNumber} is current.
+          </Alert>
+        )}
+      </Box>
+    );
     return (
       <Box sx={{ minWidth: 0, height: '100%', minHeight: 0 }}>
-        <ConceptGraphView
-          payload={version.payload as ConceptGraphPayload}
-          conversationId={conversationId}
-          header={
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, color: 'inherit' }}>
-              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="subtitle1" component="h1" sx={{ fontWeight: 600, lineHeight: 1.25 }}>
-                  {artifact.title}
-                </Typography>
-                {isLive && !isHistorical && (
-                  <Chip size="small" variant="outlined" label="updated just now" sx={{ color: 'inherit' }} />
-                )}
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="caption" sx={{ opacity: 0.75 }}>
-                  Version {version.versionNumber ?? artifact.currentVersionNumber}
-                  {version.createdAt ? ` · ${formatStamp(version.createdAt)}` : ''}
-                </Typography>
-                <Button
-                  size="small"
-                  color="inherit"
-                  startIcon={<HistoryIcon />}
-                  onClick={openHistory}
-                  sx={{ minWidth: 0, py: 0, textTransform: 'none' }}
-                >
-                  History
-                </Button>
-              </Box>
-              {version.note && (
-                <Typography
-                  variant="caption"
-                  title={version.note}
-                  sx={{
-                    opacity: 0.75,
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {version.note}
-                </Typography>
-              )}
-              {isHistorical && (
-                <Alert
-                  severity="info"
-                  sx={{ py: 0 }}
-                  action={
-                    <Button size="small" onClick={showLatest}>
-                      Latest
-                    </Button>
-                  }
-                >
-                  Showing version {viewingVersion!.versionNumber}. Version {artifact.currentVersionNumber} is current.
-                </Alert>
-              )}
-            </Box>
-          }
-        />
+        {hybrid ? (
+          <SeriesHybridView
+            payload={version.payload as ConceptGraphPayload}
+            nav={seriesNav!}
+            onNav={onSeriesNav!}
+            hrefFor={seriesHrefFor}
+            loadEvent={loadEvent}
+            header={heading}
+          />
+        ) : (
+          <ConceptGraphView
+            payload={version.payload as ConceptGraphPayload}
+            conversationId={conversationId}
+            header={heading}
+          />
+        )}
         <Dialog open={showHistory} onClose={closeHistory} fullWidth maxWidth="sm" scroll="paper">
           <DialogTitle>Version history</DialogTitle>
           <DialogContent>{historyPanel}</DialogContent>

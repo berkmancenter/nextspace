@@ -10,7 +10,7 @@ import { SkyCanvas, VIEW_PAD } from './sky/SkyCanvas';
 import { SkyControls } from './sky/SkyControls';
 import { SkyLegend } from './sky/SkyLegend';
 import { SkyList } from './sky/SkyList';
-import { SkyPanel, SkyView } from './sky/SkyPanel';
+import { PanelLinks, SkyPanel, SkyView } from './sky/SkyPanel';
 import { chipSx } from './sky/styles';
 import SkyStyle from './sky/SkyStyle';
 import SkyViewStyle from './sky/SkyViewStyle';
@@ -31,6 +31,12 @@ interface ConceptGraphViewProps {
   height?: number;
   /** What the artifact is: its title, version and history. In the one-screen layout it heads the reading column rather than the page. */
   header?: ReactNode;
+  /** A concept to start with selected, e.g. when arriving from a link to it. Ignored if the graph has no such concept. */
+  initialSelectedId?: string;
+  /** Concepts to keep lit while nothing is selected, so a reader arriving from a link sees where to look. */
+  highlightIds?: ReadonlySet<string>;
+  /** Links the reading panel offers to other views of the same series. */
+  panelLinks?: PanelLinks;
 }
 
 /** Below this width the sky's labels get too small to read, so the list is the default. */
@@ -61,7 +67,14 @@ const SKY_RATIO = skyGeometry.viewBox.width / (skyGeometry.viewBox.height + 2 * 
  * Nothing that identifies a speaker (a pseudonym, a message id) is read or drawn anywhere in
  * the sky: these graphs come out of Chatham House Rule events. See {@link buildScene}.
  */
-export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGraphViewProps) => {
+export const ConceptGraphView = ({
+  payload,
+  header,
+  conversationId,
+  initialSelectedId,
+  highlightIds,
+  panelLinks,
+}: ConceptGraphViewProps) => {
   const track = useCallback(
     (action: string, name: string, value?: number) => trackArtifactEvent(conversationId, 'graph', action, name, value),
     [conversationId],
@@ -74,9 +87,13 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const [layout, setLayout] = useState<'sky' | 'orbit'>('sky');
   const [list, setList] = useState(narrow);
   const [filterRaw, setFilter] = useState<SkyFilter>('all');
-  const [selectedRaw, setSelected] = useState<string | null>(null);
+  const [selectedRaw, setSelected] = useState<string | null>(() =>
+    initialSelectedId && nodeKind(scene, initialSelectedId) === 'concept' ? initialSelectedId : null,
+  );
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [orbitCenter, setOrbitCenter] = useState<string | null>(null);
+  const [orbitCenter, setOrbitCenter] = useState<string | null>(() =>
+    initialSelectedId && nodeKind(scene, initialSelectedId) === 'concept' ? initialSelectedId : null,
+  );
   // Folded detail: the member whose subview is open, and the star whose children are laid out round it.
   const [foldedRaw, setFoldedId] = useState<string | null>(null);
   const [expandedRaw, setExpandedFor] = useState<string | null>(null);
@@ -196,8 +213,14 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
       const contributions = new Set(scene.model.contributionsOf.get(expandedId) ?? []);
       return { ids: new Set([expandedId, ...contributions]), concepts: new Set([expandedId]), contributions };
     }
+    if (highlightIds && !selectedId) {
+      const concepts = new Set([...highlightIds].filter((id) => scene.concepts.has(id)));
+      if (concepts.size === 0) return null;
+      const contributions = new Set([...concepts].flatMap((id) => scene.model.contributionsOf.get(id) ?? []));
+      return { ids: new Set([...concepts, ...contributions]), concepts, contributions };
+    }
     return null;
-  }, [openFolded, expandedId, scene]);
+  }, [openFolded, expandedId, highlightIds, selectedId, scene]);
   const expansion = useMemo(() => {
     const at = expandedId ? positions.get(expandedId) : undefined;
     if (!expandedId || !at) return null;
@@ -258,6 +281,7 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
       expanded={!!expandedId}
       canExpand={view !== 'list'}
       onToggleExpand={toggleExpand}
+      links={panelLinks}
       fill={fit}
     />
   );

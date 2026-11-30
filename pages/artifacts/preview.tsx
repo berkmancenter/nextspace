@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import { Box, Divider, Typography } from '@mui/material';
@@ -12,6 +13,8 @@ import {
   minimalConceptGraphFixture,
   seriesConceptGraphFixture,
 } from '../../content/conceptGraphFixture';
+import { HYBRID_EVENT_COUNT, hybridSeriesFixture, loadHybridEventGraph } from '../../content/hybridSeriesFixture';
+import type { SeriesNav } from '../../utils/seriesEvents';
 
 const ConceptGraphView = dynamic(
   () => import('../../components/artifacts/ConceptGraphView').then((m) => m.ConceptGraphView),
@@ -24,6 +27,29 @@ const ConceptGraphView = dynamic(
     ),
   },
 );
+
+const SeriesHybridView = dynamic(
+  () => import('../../components/artifacts/SeriesHybridView').then((m) => m.SeriesHybridView),
+  { ssr: false },
+);
+
+/** The hybrid with its place held in state rather than in the address, and event graphs read from the fixture. */
+function HybridPreview() {
+  const [nav, setNav] = useState<SeriesNav>({ view: 'series' });
+  return (
+    <SeriesHybridView
+      payload={hybridSeriesFixture}
+      nav={nav}
+      onNav={setNav}
+      loadEvent={loadHybridEventGraph}
+      header={
+        <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600, color: 'inherit' }}>
+          A series of {HYBRID_EVENT_COUNT} events
+        </Typography>
+      }
+    />
+  );
+}
 
 /**
  * The concept graph renderer against fixture data, so it can be looked at without a running
@@ -79,6 +105,13 @@ export default function ArtifactPreviewPage() {
           note="Six events with a spread of optics: Craft is in all six, Speed and Risk in one, the rest in two to four. Each star's ring has one arc per event it came up in, and every session mark carries its number as well as its colour. Select Craft: its grouped members come up in different subsets of the six events. The Show menu lists the events by date; events 2 and 5 have titles."
         >
           <ConceptGraphView payload={eventSeriesConceptGraphFixture} />
+        </Section>
+
+        <Section
+          title="A series with its events"
+          note="The whole hybrid with fifteen events, the most a series is expected to hold, and no backend: Series and Events toggle above the graph. Events lists them by date with a concept count and a line from each event's own graph; events 8 and 12 have no map yet, so their rows do not open. Open an event for its full graph (no session key or numbered badges, since it is one session). On a Series star, 'Discussed in:' lists the events and opens one with that star's matching concepts lit; in an event, a concept worded like a theme says 'Part of series theme' and returns to its star; a member's subview links to the event holding its original wording. Matching is by wording, so it is a best guess. The session key past eight events reuses colours, and the numbers tell them apart. On a live series the same places are addresses: ?view=events, ?event=<conversation id>, ?star=<concept id>."
+        >
+          <HybridPreview />
         </Section>
 
         <Section
