@@ -133,7 +133,7 @@ export function SkyList({ scene, filter, selectedId, onSelect, onOpenFolded, fol
                       component="ul"
                       id={`fold-list-${entry.id}`}
                       hidden={!open}
-                      aria-label={`Folded into ${entry.label}`}
+                      aria-label={`Grouped under ${entry.label}`}
                       sx={{ m: 0, mt: 0.5, p: 0, pl: 2, listStyle: 'none', borderLeft: `1px solid ${cgVar('divider')}` }}
                     >
                       {records.map((r) => (

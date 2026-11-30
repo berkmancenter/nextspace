@@ -290,7 +290,7 @@ describe('folded concepts', () => {
     expect(within(panel()).getByText('Also encompasses')).toBeInTheDocument();
 
     await user.click(chip('Reliability'));
-    expect(within(panel()).getByRole('heading', { name: 'Reliability, folded into Trust' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('heading', { name: 'Reliability, part of Trust' })).toBeInTheDocument();
     expect(within(panel()).getByText(/same thing, the same way/)).toBeInTheDocument();
     expect(within(panel()).getByRole('img', { name: /Session 1, Session 2/ })).toBeInTheDocument();
     // That member's statements: s-k2 (a quote) and s-k5, not the survivor's other contributions.
@@ -359,12 +359,12 @@ describe('folded concepts', () => {
     const box = screen.getByRole('combobox', { name: 'Search concepts' });
     await user.type(box, 'reliab');
     const option = screen.getByRole('option', { name: /Reliability/ });
-    expect(option).toHaveTextContent('folded into Trust');
+    expect(option).toHaveTextContent('part of Trust');
     await user.click(option);
-    expect(within(panel()).getByRole('heading', { name: 'Reliability, folded into Trust' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('heading', { name: 'Reliability, part of Trust' })).toBeInTheDocument();
     expect(star('Trust')).toHaveAttribute('aria-pressed', 'true');
     // And the star is expanded round its children (phase 2).
-    expect(screen.getByRole('button', { name: 'Reliability, folded into Trust' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reliability, part of Trust' })).toBeInTheDocument();
 
     await user.type(box, 'skept{ArrowDown}{Enter}');
     expect(within(panel()).getByRole('heading', { name: 'Skepticism' })).toBeInTheDocument();
@@ -386,7 +386,7 @@ describe('folded concepts', () => {
     const toggle = screen.getByRole('button', { name: /Also encompasses 2/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await user.click(screen.getByRole('button', { name: 'Dependability' }));
-    expect(within(panel()).getByRole('heading', { name: 'Dependability, folded into Trust' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('heading', { name: 'Dependability, part of Trust' })).toBeInTheDocument();
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Reliability' })).not.toBeInTheDocument();
@@ -418,7 +418,7 @@ describe('folded concepts', () => {
     // A child opens the same subview.
     const child = container.querySelector('[data-folded-id="f-doubt"]') as Element;
     await user.click(child);
-    expect(within(panel()).getByRole('heading', { name: 'Doubt, folded into Skepticism' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('heading', { name: 'Doubt, part of Skepticism' })).toBeInTheDocument();
 
     await user.click(within(panel()).getByRole('button', { name: 'Back to Skepticism' }));
     await user.click(within(panel()).getByRole('button', { name: 'Hide inside' }));

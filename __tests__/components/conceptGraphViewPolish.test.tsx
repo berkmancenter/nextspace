@@ -49,7 +49,7 @@ describe('the reading panel', () => {
     render(<ConceptGraphView payload={foldedConceptGraphFixture} />);
     await user.click(star('Skepticism'));
     await user.click(within(panel()).getByRole('button', { name: 'Wariness' }));
-    expect(within(panel()).getByRole('heading', { name: 'Wariness, folded into Skepticism' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('heading', { name: 'Wariness, part of Skepticism' })).toBeInTheDocument();
     const note = within(panel()).getByText(/Nothing was quoted for this one on its own/);
     expect(note).toHaveTextContent('read Skepticism for the surrounding statements');
     expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
@@ -62,7 +62,7 @@ describe('Escape', () => {
     render(<ConceptGraphView payload={foldedConceptGraphFixture} />);
     await user.click(star('Trust'));
     await user.click(within(panel()).getByRole('button', { name: 'Reliability' }));
-    expect(within(panel()).getByRole('heading', { name: 'Reliability, folded into Trust' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('heading', { name: 'Reliability, part of Trust' })).toBeInTheDocument();
     (document.activeElement as HTMLElement | null)?.blur();
     expect(document.activeElement).toBe(document.body);
     fireEvent.keyDown(document.body, { key: 'Escape' });

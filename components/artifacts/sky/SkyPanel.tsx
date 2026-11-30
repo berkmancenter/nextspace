@@ -500,7 +500,7 @@ function SessionDots({ scene, conversationIds }: { scene: SkyScene; conversation
 }
 
 /**
- * A folded member read on its own: "X, folded into Y", its gloss, the sessions it came up in and the
+ * A folded member read on its own: "X, part of Y", its gloss, the sessions it came up in and the
  * statements that were about it. The same statements stay on the survivor's panel too. Nothing here can name
  * a speaker: a folded record carries only labels, sessions and contribution ids.
  */
@@ -520,9 +520,9 @@ function FoldedSubview({
   const statements = (folded.contributions ?? []).filter((id) => scene.contributions.has(id));
   return (
     <>
-      <Box sx={eyebrowSx}>Folded concept</Box>
+      <Box sx={eyebrowSx}>Grouped concept</Box>
       <Box component="h2" sx={titleSx}>
-        {folded.label}, folded into {survivorLabel}
+        {folded.label}, part of {survivorLabel}
       </Box>
       {folded.gloss && (
         <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: 1.55, color: cgVar('textBody') }}>

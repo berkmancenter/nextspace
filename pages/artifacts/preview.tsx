@@ -62,21 +62,21 @@ export default function ArtifactPreviewPage() {
 
         <Section
           title="A series graph"
-          note="One topic's sessions folded into a single graph. Each star's ring is cut into one arc per session it appears in, coloured by session; Trust is in three, the assistant in two. The Show menu fades everything outside one session without moving anything. Trust also stands in for a series long enough to outgrow its size cap: select it to see 'Also encompasses Reliability'."
+          note="One topic's sessions merged into a single graph. Each star's ring is cut into one arc per session it appears in, coloured by session; Trust is in three, the assistant in two. The Show menu fades everything outside one session without moving anything. Trust also stands in for a series long enough to outgrow its size cap: select it to see 'Also encompasses Reliability'."
         >
           <ConceptGraphView payload={seriesConceptGraphFixture} />
         </Section>
 
         <Section
-          title="A series graph with folded detail"
-          note="The same series after a hard concept cap, with each folded concept kept as its own record. A star that encompasses others carries a small moon and reads 'also encompasses N'. Select Trust or Skepticism: the 'Also encompasses' chips open that member (its gloss, sessions and statements) with Back, and Escape clears. Show inside lays a star's folded children round it (eight at most, the rest counted as '+N in panel'). Search 'reliab' or 'doubt' to land on a folded label. Habit encompasses a label only, as v1-v6 graphs do, so it stays plain text. List nests the folded members under each concept, collapsed on phones."
+          title="A series graph with grouped detail"
+          note="The same series after a hard concept cap, with each grouped concept kept as its own record. A star that encompasses others carries a small moon and reads 'also encompasses N'. Select Trust or Skepticism: the 'Also encompasses' chips open that member (its gloss, sessions and statements) with Back, and Escape clears. Show inside lays a star's grouped members round it (eight at most, the rest counted as '+N in panel'). Search 'reliab' or 'doubt' to land on a grouped label. Habit encompasses a label only, as v1-v6 graphs do, so it stays plain text. List nests the grouped members under each concept, collapsed on phones."
         >
           <ConceptGraphView payload={foldedConceptGraphFixture} />
         </Section>
 
         <Section
           title="A six-event series"
-          note="Six events with a spread of optics: Craft is in all six, Speed and Risk in one, the rest in two to four. Each star's ring has one arc per event it came up in, and every session mark carries its number as well as its colour. Select Craft: its folded members come up in different subsets of the six events. The Show menu lists the events by date; events 2 and 5 have titles."
+          note="Six events with a spread of optics: Craft is in all six, Speed and Risk in one, the rest in two to four. Each star's ring has one arc per event it came up in, and every session mark carries its number as well as its colour. Select Craft: its grouped members come up in different subsets of the six events. The Show menu lists the events by date; events 2 and 5 have titles."
         >
           <ConceptGraphView payload={eventSeriesConceptGraphFixture} />
         </Section>
@@ -90,7 +90,7 @@ export default function ArtifactPreviewPage() {
 
         <Section
           title="A dense graph with no provenance"
-          note="Forty-seven concepts and eighty-five contributions, about two thirds of them lines and the rest diamonds joining three to five concepts, with long labels, a few summary-only contributions and some folded concepts. Like a real generated graph it has no session or prompt data, so there are no rings, no filter and no prompt pills. Synthetic text throughout."
+          note="Forty-seven concepts and eighty-five contributions, about two thirds of them lines and the rest diamonds joining three to five concepts, with long labels, a few summary-only contributions and some grouped concepts. Like a real generated graph it has no session or prompt data, so there are no rings, no filter and no prompt pills. Synthetic text throughout."
         >
           <ConceptGraphView payload={denseConceptGraphFixture} />
         </Section>

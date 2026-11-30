@@ -578,7 +578,7 @@ export const SkyCanvas = memo(function SkyCanvas({
                         transform={translate(child.position)}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${child.label}, folded into ${expansion.survivorLabel}`}
+                        aria-label={`${child.label}, part of ${expansion.survivorLabel}`}
                         onPointerEnter={() => setRingHoverId(child.id)}
                         onPointerLeave={() => setRingHoverId((id) => (id === child.id ? null : id))}
                         onFocus={() => setRingHoverId(child.id)}

@@ -12,7 +12,7 @@ interface SkySearchProps {
 
 /**
  * Search over concept labels, surface and folded, as a combobox: type, arrow through the hits, Enter picks.
- * A folded hit reads "Reliability, folded into Trust". Only labels are searched, which were screened before
+ * A folded hit reads "Reliability, part of Trust". Only labels are searched, which were screened before
  * they reached the graph; statements and anything about speakers are not.
  */
 export function SkySearch({ scene, onPick }: SkySearchProps) {
@@ -146,7 +146,7 @@ export function SkySearch({ scene, onPick }: SkySearchProps) {
             {hit.label}
             {hit.survivorLabel && (
               <Box component="span" sx={{ fontSize: 12, color: cgVar('textSecondary') }}>
-                folded into {hit.survivorLabel}
+                part of {hit.survivorLabel}
               </Box>
             )}
           </Box>

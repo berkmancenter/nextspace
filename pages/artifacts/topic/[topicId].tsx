@@ -67,7 +67,7 @@ export default function TopicArtifactsPage({ authType }: { authType: AuthType })
           setSubmittedPasscode(passcode);
           setQuery({ artifactPasscode: passcode });
         }}
-        emptyMessage="Nothing has been published from this series yet. A concept graph is written here as its events end, folding each one into what the series already knows."
+        emptyMessage="Nothing has been published from this series yet. A concept graph is written here as its events end, merging each one into what the series already knows."
       />
     </>
   );
