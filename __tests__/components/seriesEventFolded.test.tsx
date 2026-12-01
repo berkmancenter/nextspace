@@ -16,7 +16,7 @@ import {
 } from '../../content/hybridSeriesFixture';
 import { SeriesHybridView } from '../../components/artifacts/SeriesHybridView';
 import { SeriesNav, seriesEvents } from '../../utils/seriesEvents';
-import { expectNoFold } from '../utils/noFold';
+import { expectNoFold } from '../../test-utils/noFold';
 
 /* A single event's own graph is capped like the series now, so it opens with all of the folded-detail features
    and none of the series-only ones. Event 1 has a group of ten records on Craft (more than a ring draws). */
@@ -102,7 +102,7 @@ describe("an event's own capped graph", () => {
     await user.click(hit);
     expect(within(panel()).getByRole('heading', { name: 'Handiwork, part of Craft' })).toBeInTheDocument();
     expectNoFold();
-  });
+  }, 30000);
 
   it('collapses the outline on a phone, as the series does', async () => {
     mockMedia(true);

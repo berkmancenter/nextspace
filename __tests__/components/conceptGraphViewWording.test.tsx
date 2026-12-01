@@ -15,7 +15,7 @@ import { hybridEventGraphs, hybridSeriesFixture } from '../../content/hybridSeri
 import { ConceptGraphView } from '../../components/artifacts/ConceptGraphView';
 import type { ConceptGraphPayload } from '../../types.internal';
 
-import { expectNoFold } from '../utils/noFold';
+import { expectNoFold } from '../../test-utils/noFold';
 
 /** Every string value in a payload is something a reader can end up looking at. */
 function payloadStrings(value: unknown, out: string[] = []): string[] {

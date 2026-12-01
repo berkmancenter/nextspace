@@ -154,3 +154,46 @@ describe('the ring labels', () => {
     expect(doubt.querySelector('text')?.textContent?.endsWith('…')).toBe(true);
   });
 });
+
+describe('focus around the reading panel', () => {
+  it('keeps focus on the panel when a folded member opens and when the reader goes back', async () => {
+    const user = userEvent.setup();
+    render(<ConceptGraphView payload={foldedConceptGraphFixture} />);
+    await user.click(star('Trust'));
+    const chip = within(panel()).getByRole('button', { name: 'Reliability' });
+    chip.focus();
+    await user.click(chip);
+    expect(panel()).toHaveFocus();
+    const back = within(panel())
+      .getAllByRole('button')
+      .find((b) => /back/i.test(b.textContent ?? '') || /back/i.test(b.getAttribute('aria-label') ?? ''));
+    expect(back).toBeDefined();
+    await user.click(back!);
+    expect(panel()).toHaveFocus();
+  });
+
+  it('does not pull focus from a control elsewhere on the page when the folded member changes', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        <ConceptGraphView payload={foldedConceptGraphFixture} />
+      </>,
+    );
+    await user.click(star('Trust'));
+    await user.click(within(panel()).getByRole('button', { name: 'Reliability' }));
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+  });
+
+  it('Escape from the panel clears the selection and the panel carries no stray inline outline', async () => {
+    const user = userEvent.setup();
+    render(<ConceptGraphView payload={foldedConceptGraphFixture} />);
+    await user.click(star('Trust'));
+    panel().focus();
+    await user.keyboard('{Escape}');
+    expect(within(panel()).getByRole('heading', { name: /Concepts are stars/ })).toBeInTheDocument();
+    expect(panel().style.outline).toBe('');
+  });
+});

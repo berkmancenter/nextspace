@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { hybridEventGraphs, hybridSeriesFixture, loadHybridEventGraph } from '../../content/hybridSeriesFixture';
 import { SeriesHybridView } from '../../components/artifacts/SeriesHybridView';
 import { SeriesNav, seriesEvents, parseSeriesNav, seriesNavQuery } from '../../utils/seriesEvents';
-import { expectNoFold, visibleStrings } from '../utils/noFold';
+import { expectNoFold, visibleStrings } from '../../test-utils/noFold';
 
 function mockMedia() {
   window.matchMedia = jest.fn().mockImplementation((query: string) => ({

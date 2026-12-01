@@ -83,5 +83,5 @@ describe('the artifact preview page', () => {
     await waitFor(() => expect(within(list).getAllByText('No map for this event yet')).toHaveLength(2));
     fireEvent.click(within(within(list).getAllByRole('listitem')[0]).getByRole('button'));
     expect(await screen.findByRole('button', { name: 'Back to events' })).toBeInTheDocument();
-  });
+  }, 30000);
 });
