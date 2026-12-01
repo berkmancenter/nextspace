@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, List, ListItemButton, Typography } from '@mui/material';
 import { fetchArtifactVersion, listArtifactVersions } from '../../utils';
 import { Artifact, ArtifactVersion } from '../../types.internal';
+import { displayVersionNote } from '../../utils/versionNote';
 
 /**
  * Props for ArtifactVersionHistory.
@@ -129,7 +130,7 @@ export const ArtifactVersionHistory = ({
                 </Typography>
                 {version.note && (
                   <Typography variant="caption" color="text.secondary">
-                    {version.note}
+                    {displayVersionNote(version.note)}
                   </Typography>
                 )}
                 <Typography variant="caption" color="text.secondary">

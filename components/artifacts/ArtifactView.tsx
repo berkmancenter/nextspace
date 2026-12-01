@@ -8,6 +8,7 @@ import { fetchArtifact } from '../../utils';
 import { trackArtifactEvent } from '../../utils/artifactAnalytics';
 import type { SeriesNav } from '../../utils/seriesEvents';
 import { Artifact, ArtifactVersion, AuthType, ConceptGraphPayload, DocumentPayload } from '../../types.internal';
+import { displayVersionNote } from '../../utils/versionNote';
 
 /* The graph renderer pulls in d3's force, zoom and scale modules and measures the DOM to
    lay itself out, so it is loaded on demand and never on the server. A conversation whose
@@ -158,7 +159,7 @@ export const ArtifactView = ({
         {version.note && (
           <Typography
             variant="caption"
-            title={version.note}
+            title={displayVersionNote(version.note)}
             sx={{
               opacity: 0.75,
               display: '-webkit-box',
@@ -167,7 +168,7 @@ export const ArtifactView = ({
               overflow: 'hidden',
             }}
           >
-            {version.note}
+            {displayVersionNote(version.note)}
           </Typography>
         )}
         {isHistorical && (
@@ -236,7 +237,7 @@ export const ArtifactView = ({
         <Typography variant="caption" color="text.secondary">
           Version {version?.versionNumber ?? artifact.currentVersionNumber}
           {version?.createdAt ? ` · ${formatStamp(version.createdAt)}` : ''}
-          {version?.note ? ` · ${version.note}` : ''}
+          {version?.note ? ` · ${displayVersionNote(version.note)}` : ''}
         </Typography>
         <Button
           size="small"
