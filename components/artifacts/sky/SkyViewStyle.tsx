@@ -10,6 +10,7 @@ const css = `
 .concept-sky .cg-node:focus-visible .cg-focus-ring { opacity: 1; }
 .concept-sky button:focus-visible,
 .concept-sky select:focus-visible { outline: 2px solid var(--cg-focus-ring); outline-offset: 3px; }
+.concept-sky aside:focus-visible { outline: 1px dashed var(--cg-focus-ring); outline-offset: -4px; }
 @keyframes cg-bloom { from { opacity: 0; } to { opacity: 1; } }
 .concept-sky .cg-bloom { animation: cg-bloom 260ms ease-out; }
 @media (prefers-reduced-motion: reduce) {

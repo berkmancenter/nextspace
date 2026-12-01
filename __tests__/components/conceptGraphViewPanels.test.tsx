@@ -444,6 +444,12 @@ describe('folded concepts', () => {
     await user.click(star('Trust'));
   });
 
+  it('gives the reading panel a quiet themed focus ring rather than the browser default', () => {
+    render(<ConceptGraphView payload={folded} />);
+    const style = [...document.querySelectorAll('style[data-concept-sky-view]')].map((s) => s.innerHTML).join('');
+    expect(style).toMatch(/\.concept-sky aside:focus-visible \{ outline: 1px dashed var\(--cg-focus-ring\)/);
+  });
+
   it('never renders a message id or a pseudonym, even if a record or contribution carries one', async () => {
     const user = userEvent.setup();
     const tainted = {
