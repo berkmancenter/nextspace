@@ -27,7 +27,8 @@ export const getServerSideProps = async (context: { req: any }) => {
  * opening that event's own graph). Where you are lives in the address, so a link can be sent:
  * no parameter is the Series; `?view=events` the Events list; `?event=<conversation id>` that event's
  * graph; `?star=<concept id>` a Series star selected, or, together with `event`, the concepts in that event
- * worded like the star lit. Moving between them adds a history entry, so Back does what it should.
+ * worded like the star lit; `?member=<folded id>` with `event`, the Series chip whose wording to find there (its
+ * star or member is selected in that event, by label). Moving between them adds a history entry, so Back does what it should.
  *
  * The series' own room gets `artifact:version` and `artifact:generationFailed` notices the
  * same way a conversation's room does, so a series graph regenerating updates live here too.

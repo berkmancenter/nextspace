@@ -7,6 +7,7 @@ import {
   eventsOfStar,
   formatEventDate,
   hasContent,
+  findMemberInEvent,
   matchEventConcepts,
   seriesEvents,
 } from '../../utils/seriesEvents';
@@ -113,8 +114,13 @@ export function SeriesHybridView({ payload, nav, onNav, loadEvent, hrefFor, head
   const href = useCallback((to: SeriesNav) => (hrefFor ? hrefFor(to) : undefined), [hrefFor]);
   const eventText = (e: SeriesEvent) => [e.label, formatEventDate(e.date)].filter(Boolean).join(' · ');
   const linkToEvent = useCallback(
-    (e: SeriesEvent, starId?: string): PanelLink => {
-      const to: SeriesNav = { view: 'events', eventId: e.conversationId, ...(starId ? { starId } : {}) };
+    (e: SeriesEvent, starId?: string, memberId?: string): PanelLink => {
+      const to: SeriesNav = {
+        view: 'events',
+        eventId: e.conversationId,
+        ...(starId ? { starId } : {}),
+        ...(memberId ? { memberId } : {}),
+      };
       return {
         key: e.conversationId,
         label: eventText(e),
@@ -126,16 +132,16 @@ export function SeriesHybridView({ payload, nav, onNav, loadEvent, hrefFor, head
 
   const seriesLinks = useMemo<PanelLinks>(() => {
     const byId = new Map(events.map((e) => [e.conversationId, e]));
-    const group = (heading: string, ids: string[], starId: string): PanelLinkGroup | null => {
+    const group = (heading: string, ids: string[], starId: string, memberId?: string): PanelLinkGroup | null => {
       const list = ids.flatMap((id) => byId.get(id) ?? []).sort((a, b) => events.indexOf(a) - events.indexOf(b));
-      return list.length === 0 ? null : { heading, links: list.map((e) => linkToEvent(e, starId)) };
+      return list.length === 0 ? null : { heading, links: list.map((e) => linkToEvent(e, starId, memberId)) };
     };
     const members = new Map((payload.foldedConcepts ?? []).map((f) => [f.id, f]));
     return {
       forConcept: (starId) => group('Discussed in:', eventsOfStar(payload, starId), starId),
       forMember: (memberId) => {
         const m = members.get(memberId);
-        return m ? group('Original wording in:', m.conversationIds ?? [], m.foldedInto) : null;
+        return m ? group('Original wording in:', m.conversationIds ?? [], m.foldedInto, m.id) : null;
       },
     };
   }, [payload, events, linkToEvent]);
@@ -213,6 +219,7 @@ export function SeriesHybridView({ payload, nav, onNav, loadEvent, hrefFor, head
             : undefined
         }
         starId={nav.starId}
+        memberId={nav.memberId}
         onNav={onNav}
         href={href}
         onRetry={() => openEvent && retry(openEvent.conversationId)}
@@ -243,6 +250,7 @@ function EventGraphView({
   event,
   state,
   starId,
+  memberId,
   onNav,
   href,
   onRetry,
@@ -251,12 +259,17 @@ function EventGraphView({
   event?: SeriesEvent;
   state?: EventGraphState;
   starId?: string;
+  memberId?: string;
   onNav: (next: SeriesNav) => void;
   href: (to: SeriesNav) => string | undefined;
   onRetry: () => void;
 }) {
   const eventPayload = state?.status === 'ready' ? state.payload : null;
   const matches = useMemo(() => (eventPayload ? matchEventConcepts(series, eventPayload) : null), [series, eventPayload]);
+  const arrival = useMemo(
+    () => (eventPayload && memberId ? findMemberInEvent(series, eventPayload, memberId) : null),
+    [series, eventPayload, memberId],
+  );
   const starLabel = (id: string) => series.concepts.find((c) => c.id === id)?.label;
   const highlight = useMemo(() => {
     if (!starId || !matches) return undefined;
@@ -342,6 +355,8 @@ function EventGraphView({
           payload={state.payload}
           panelLinks={links}
           highlightIds={highlight}
+          initialSelectedId={arrival?.conceptId}
+          initialFoldedId={arrival?.foldedId}
           header={
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, color: 'inherit' }}>
               <Box component="h1" sx={{ m: 0, fontSize: 16, fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>

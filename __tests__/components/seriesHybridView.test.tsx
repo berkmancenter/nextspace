@@ -5,6 +5,7 @@ jest.mock('../../utils/analytics', () => ({
 }));
 
 import { useState } from 'react';
+import type { ConceptGraphPayload } from '../../types.internal';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { hybridEventGraphs, hybridSeriesFixture, loadHybridEventGraph } from '../../content/hybridSeriesFixture';
@@ -247,6 +248,92 @@ describe('cross-links', () => {
     render(<Harness />);
     expect(screen.getByRole('combobox', { name: /^show/i })).toBeInTheDocument();
     expect(screen.getByText(/15 sessions/)).toBeInTheDocument();
+  });
+});
+
+/** An event graph whose one theme survivor is worded unlike the Series and holds "Handiwork" as a member. */
+const steadyEvent = (extra: Partial<ConceptGraphPayload> = {}): ConceptGraphPayload => ({
+  originPrompts: [],
+  concepts: [
+    { id: 'x-a', label: 'Steadiness' },
+    { id: 'x-b', label: 'Tea breaks' },
+  ],
+  contributions: [{ id: 'x-k', kind: 'bears on', concepts: ['x-a', 'x-b'], statement: 'Tea breaks kept the steadiness.' }],
+  foldedConcepts: [{ id: 'x-m', label: 'Handiwork', foldedInto: 'x-a', gloss: 'Hands at work in this room.' }],
+  ...extra,
+});
+
+describe('cross-links with event graphs folded to the cap', () => {
+  it("names a concept's Series theme through the labels folded into it", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ view: 'events', eventId: conv(1) }} load={async () => steadyEvent()} />);
+    await screen.findByRole('heading', { name: 'Event 1' });
+    await user.click(star('Steadiness'));
+    const group = within(panel()).getByText('Part of series theme').parentElement!;
+    expect(within(group).getByRole('button', { name: 'Craft' })).toBeInTheDocument();
+    expect(group).toHaveTextContent('Matched by wording');
+  });
+
+  it('stays silent when the folded labels point at no star, or at two', async () => {
+    const user = userEvent.setup();
+    const lost = steadyEvent({ foldedConcepts: [{ id: 'x-m', label: 'Quite unlike anything', foldedInto: 'x-a' }] });
+    const { unmount } = render(<Harness initial={{ view: 'events', eventId: conv(1) }} load={async () => lost} />);
+    await screen.findByRole('heading', { name: 'Event 1' });
+    await user.click(star('Steadiness'));
+    expect(within(panel()).queryByText('Part of series theme')).not.toBeInTheDocument();
+    unmount();
+    const split = steadyEvent({
+      foldedConcepts: [
+        { id: 'x-m', label: 'Handiwork', foldedInto: 'x-a' },
+        { id: 'x-n', label: 'Reliability', foldedInto: 'x-a' },
+      ],
+    });
+    render(<Harness initial={{ view: 'events', eventId: conv(1) }} load={async () => split} />);
+    await screen.findByRole('heading', { name: 'Event 1' });
+    await user.click(star('Steadiness'));
+    expect(within(panel()).queryByText('Part of series theme')).not.toBeInTheDocument();
+  });
+
+  it('lights a survivor whose folded labels match the star the reader came from', async () => {
+    render(<Harness initial={{ view: 'events', eventId: conv(1), starId: 'h-c-0' }} load={async () => steadyEvent()} />);
+    await screen.findByRole('heading', { name: 'Event 1' });
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent(/Lit here: the concept/);
+  });
+
+  it('opens the event with the chip subview of a member found among its folded members', async () => {
+    const user = userEvent.setup();
+    const spy = jest.fn();
+    render(<Harness withHref onNavSpy={spy} load={async () => steadyEvent()} />);
+    await user.click(star('Craft'));
+    await user.click(within(panel()).getByRole('button', { name: 'Handiwork' }));
+    const link = within(within(panel()).getByText('Original wording in:').parentElement!).getAllByRole('link')[0];
+    expect(link.getAttribute('href')).toBe(`/series?event=${conv(3)}&star=h-c-0&member=hf-0-1`);
+    await user.click(link);
+    expect(await screen.findByRole('heading', { name: 'Handiwork, part of Steadiness' })).toBeInTheDocument();
+    expect(within(panel()).getByText('Hands at work in this room.')).toBeInTheDocument();
+    expectNoFold();
+  });
+
+  it('opens the event with the star selected when the member is itself a star there', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(star('Craft'));
+    await user.click(within(panel()).getByRole('button', { name: 'Handiwork' }));
+    await user.click(within(within(panel()).getByText('Original wording in:').parentElement!).getAllByRole('button')[0]);
+    await screen.findByRole('button', { name: 'Back to events' });
+    expect(within(panel()).getByRole('heading', { name: 'Handiwork' })).toBeInTheDocument();
+  });
+
+  it('opens the event unselected, still lit, when the wording cannot be found there', async () => {
+    const user = userEvent.setup();
+    const bare = steadyEvent({ foldedConcepts: [] });
+    render(<Harness load={async () => bare} />);
+    await user.click(star('Craft'));
+    await user.click(within(panel()).getByRole('button', { name: 'Handiwork' }));
+    await user.click(within(within(panel()).getByText('Original wording in:').parentElement!).getAllByRole('button')[0]);
+    await screen.findByRole('button', { name: 'Back to events' });
+    expect(within(panel()).getByText(/Concepts are stars/)).toBeInTheDocument();
+    expect(within(panel()).queryByRole('heading', { name: /Handiwork/ })).not.toBeInTheDocument();
   });
 });
 

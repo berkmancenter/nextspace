@@ -1,6 +1,7 @@
 import { hybridEventGraphs, hybridSeriesFixture } from '../../content/hybridSeriesFixture';
 import {
   eventsOfStar,
+  findMemberInEvent,
   matchEventConcepts,
   parseSeriesNav,
   seriesEvents,
@@ -101,7 +102,81 @@ describe('matchEventConcepts', () => {
     const graph = hybridEventGraphs[Object.keys(hybridEventGraphs)[0]];
     const m = matchEventConcepts(hybridSeriesFixture, graph);
     expect(m.size).toBeGreaterThan(3);
-    for (const c of graph.concepts) expect(m.has(c.id)).toBe(/^ev1-c\d+$/.test(c.id));
+    for (const c of graph.concepts) {
+      const isTheme = /^ev1-c\d+$/.test(c.id);
+      expect(m.has(c.id)).toBe(isTheme);
+    }
+  });
+  describe('with the event graph folded to the cap too', () => {
+    const folded = (concepts: [string, string][], members: [string, string, string][]): ConceptGraphPayload => ({
+      originPrompts: [],
+      contributions: [],
+      concepts: concepts.map(([id, label]) => ({ id, label })),
+      foldedConcepts: members.map(([id, label, foldedInto]) => ({ id, label, foldedInto })),
+    });
+    it('matches a survivor by a label folded into it when its own label fits no star', () => {
+      const m = matchEventConcepts(series, folded([['e0', 'Steadiness']], [['m0', 'reliability', 'e0']]));
+      expect([...m]).toEqual([['e0', { starId: 's1', basis: 'grouped' }]]);
+    });
+    it('matches by a label the Series star itself carries as a member record', () => {
+      const m = matchEventConcepts(series, folded([['e0', 'Steadiness']], [['m0', 'Dependability!', 'e0']]));
+      expect(m.get('e0')?.starId).toBe('s1');
+    });
+    it("lets a survivor's own label win over its members", () => {
+      const m = matchEventConcepts(series, folded([['e0', 'Trust']], [['m0', 'Making', 'e0']]));
+      expect(m.get('e0')).toEqual({ starId: 's1', basis: 'label' });
+    });
+    it('says nothing when the members point at two stars, or when its own label already fits two', () => {
+      const split = folded(
+        [['e0', 'Steadiness']],
+        [
+          ['m0', 'Reliability', 'e0'],
+          ['m1', 'Craft', 'e0'],
+        ],
+      );
+      expect(matchEventConcepts(series, split).size).toBe(0);
+      const two = { ...series, foldedConcepts: [...series.foldedConcepts!, { id: 'f3', label: 'Care', foldedInto: 's1' }] };
+      expect(matchEventConcepts(two, folded([['e0', 'Care']], [['m0', 'Reliability', 'e0']])).size).toBe(0);
+    });
+    it('matches a renamed fixture survivor through the labels folded into it', () => {
+      const graph = Object.values(hybridEventGraphs).find((g) => g.concepts.some((c) => c.label === 'Making'))!;
+      const making = graph.concepts.find((c) => c.label === 'Making')!;
+      expect(matchEventConcepts(hybridSeriesFixture, graph).get(making.id)?.basis).toBe('grouped');
+      const renamed = {
+        ...graph,
+        concepts: graph.concepts.map((c) => (c.id === making.id ? { ...c, label: 'Workmanship' } : c)),
+      };
+      // The survivor is now worded like nothing in the Series, but the labels folded into it still say Craft.
+      const m = matchEventConcepts(hybridSeriesFixture, renamed);
+      expect(m.get(making.id)).toEqual(expect.objectContaining({ basis: 'grouped' }));
+    });
+  });
+});
+
+describe('findMemberInEvent', () => {
+  const ev = (): ConceptGraphPayload => ({
+    originPrompts: [],
+    contributions: [],
+    concepts: [
+      { id: 'e0', label: 'Steadiness' },
+      { id: 'e1', label: 'Reliability' },
+    ],
+    foldedConcepts: [{ id: 'm0', label: 'Dependability', foldedInto: 'e0' }],
+  });
+  it('finds the member among the event concepts first, selecting the star only', () => {
+    expect(findMemberInEvent(series, ev(), 'f1')).toEqual({ conceptId: 'e0', foldedId: 'm0' });
+    expect(
+      findMemberInEvent({ ...series, foldedConcepts: [{ id: 'x', label: 'Reliability', foldedInto: 's1' }] }, ev(), 'x'),
+    ).toEqual({ conceptId: 'e1' });
+  });
+  it('is null when the wording is not there, is in two places, or the member is unknown', () => {
+    expect(findMemberInEvent(series, ev(), 'f2')).toBeNull();
+    expect(findMemberInEvent(series, ev(), 'nope')).toBeNull();
+    const twice = {
+      ...ev(),
+      concepts: [...ev().concepts, { id: 'e2', label: 'dependability' }, { id: 'e3', label: 'Dependability' }],
+    };
+    expect(findMemberInEvent(series, twice, 'f1')).toBeNull();
   });
 });
 
@@ -121,6 +196,14 @@ describe('deep links', () => {
     expect(parseSeriesNav({ event: 'abc' })).toEqual({ view: 'events', eventId: 'abc' });
     expect(parseSeriesNav({ event: 'abc', star: 's1' })).toEqual({ view: 'events', eventId: 'abc', starId: 's1' });
     expect(parseSeriesNav({ star: 's1' })).toEqual({ view: 'series', starId: 's1' });
+    expect(parseSeriesNav({ event: 'abc', star: 's1', member: 'f1' })).toEqual({
+      view: 'events',
+      eventId: 'abc',
+      starId: 's1',
+      memberId: 'f1',
+    });
+    // A member only means something inside an event.
+    expect(parseSeriesNav({ member: 'f1' })).toEqual({ view: 'series' });
     expect(parseSeriesNav({ view: 'nonsense', event: ['x', 'y'] })).toEqual({ view: 'series' });
   });
   it('round-trips through the query', () => {
@@ -129,6 +212,7 @@ describe('deep links', () => {
       { view: 'events' as const },
       { view: 'events' as const, eventId: 'abc' },
       { view: 'events' as const, eventId: 'abc', starId: 's1' },
+      { view: 'events' as const, eventId: 'abc', starId: 's1', memberId: 'f1' },
       { view: 'series' as const, starId: 's1' },
     ]) {
       const q = Object.fromEntries(Object.entries(seriesNavQuery(nav)).filter(([, v]) => v !== undefined));

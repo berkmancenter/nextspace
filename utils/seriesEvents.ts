@@ -114,23 +114,36 @@ export function matchEventConcepts(series: ConceptGraphPayload, event: ConceptGr
     }
     add(star.gloss, star.id, 'gloss');
   }
-  const out = new Map<string, StarMatch>();
-  for (const c of event.concepts ?? []) {
+  const eventFolds = foldsBySurvivor(event);
+  /** The one star some wording points at, or null for none or for several. A gloss only matches a gloss. */
+  const starFor = (texts: { text?: string; gloss?: boolean }[], basisOverride?: MatchBasis): StarMatch | null => {
     const found = new Map<string, MatchBasis>();
-    for (const text of [c.label, (c as GraphConcept).gloss]) {
-      const hit = keys.get(norm(text));
-      if (!hit) continue;
-      const isGloss = text !== c.label;
-      for (const [starId, basis] of hit) {
-        // A gloss only matches a gloss; a label matches labels.
-        if (isGloss !== (basis === 'gloss')) continue;
-        if (!found.has(starId)) found.set(starId, basis);
+    for (const { text, gloss = false } of texts) {
+      for (const [starId, basis] of keys.get(norm(text)) ?? []) {
+        if (gloss !== (basis === 'gloss')) continue;
+        if (!found.has(starId)) found.set(starId, basisOverride ?? basis);
       }
     }
-    if (found.size === 1) {
-      const [starId, basis] = [...found][0];
-      out.set(c.id, { starId, basis });
-    }
+    if (found.size !== 1) return null;
+    const [starId, basis] = [...found][0];
+    return { starId, basis };
+  };
+  const out = new Map<string, StarMatch>();
+  for (const c of event.concepts ?? []) {
+    // The concept's own wording first. The labels folded into it count only when its own wording fits no star
+    // (an event graph is capped like the series, so a survivor may be worded unlike the members it holds); if its
+    // own label fits several stars, members do not get to break that tie.
+    const own = starFor([{ text: c.label }, { text: (c as GraphConcept).gloss, gloss: true }]);
+    const ownFits = keys.has(norm(c.label)) || keys.has(norm((c as GraphConcept).gloss));
+    const match =
+      own ??
+      (ownFits
+        ? null
+        : starFor(
+            (eventFolds.get(c.id) ?? []).map((f) => ({ text: f.label })),
+            'grouped',
+          ));
+    if (match) out.set(c.id, match);
   }
   return out;
 }
@@ -145,6 +158,11 @@ export interface SeriesNav {
    * concepts are highlighted (by wording).
    */
   starId?: string;
+  /**
+   * With `eventId`: a Series chip's id, the member whose original wording the reader came from. The event
+   * opens with the concept (or member) worded like it selected, if one can be found.
+   */
+  memberId?: string;
 }
 
 /**
@@ -153,21 +171,44 @@ export interface SeriesNav {
  *   ?view=events           the Events list
  *   ?event=<conversation>  that event's own graph
  *   ?star=<concept id>     with none of the above, that star selected; with `event`, its matching concepts lit
+ *   ?member=<folded id>    with `event`: the Series chip (a "also encompasses" member, by its Series id) whose
+ *                          wording to find in that event; its star or member is selected there, by wording
  */
 export function parseSeriesNav(query: Record<string, string | string[] | undefined>): SeriesNav {
   const one = (v: string | string[] | undefined) => (typeof v === 'string' && v ? v : undefined);
   const eventId = one(query.event);
   const starId = one(query.star);
-  if (eventId) return { view: 'events', eventId, ...(starId ? { starId } : {}) };
+  const memberId = one(query.member);
+  if (eventId) return { view: 'events', eventId, ...(starId ? { starId } : {}), ...(memberId ? { memberId } : {}) };
   if (one(query.view) === 'events') return { view: 'events', ...(starId ? { starId } : {}) };
   return { view: 'series', ...(starId ? { starId } : {}) };
 }
 
 /** The query parameters for a nav, with `undefined` for each one to remove. */
-export function seriesNavQuery(nav: SeriesNav): { view?: string; event?: string; star?: string } {
+export function seriesNavQuery(nav: SeriesNav): { view?: string; event?: string; star?: string; member?: string } {
   return {
     view: nav.view === 'events' && !nav.eventId ? 'events' : undefined,
     event: nav.eventId,
     star: nav.starId,
+    member: nav.eventId ? nav.memberId : undefined,
   };
+}
+
+/**
+ * Where a Series chip's wording shows up in an event's own graph: the star that carries that label (select
+ * it) or, failing that, the member folded into a star there (select the star, open the member). By label
+ * only, and only when exactly one place has it; otherwise null and the caller shows the event unselected.
+ */
+export function findMemberInEvent(
+  series: ConceptGraphPayload,
+  event: ConceptGraphPayload,
+  memberId: string,
+): { conceptId: string; foldedId?: string } | null {
+  const label = norm((series.foldedConcepts ?? []).find((f) => f.id === memberId)?.label);
+  if (!label) return null;
+  const stars = (event.concepts ?? []).filter((c) => norm(c.label) === label);
+  if (stars.length === 1) return { conceptId: stars[0].id };
+  if (stars.length > 1) return null;
+  const members = [...foldsBySurvivor(event).values()].flat().filter((f) => norm(f.label) === label);
+  return members.length === 1 ? { conceptId: members[0].foldedInto, foldedId: members[0].id } : null;
 }

@@ -33,6 +33,8 @@ interface ConceptGraphViewProps {
   header?: ReactNode;
   /** A concept to start with selected, e.g. when arriving from a link to it. Ignored if the graph has no such concept. */
   initialSelectedId?: string;
+  /** With `initialSelectedId`: the "also encompasses" member whose subview opens first. */
+  initialFoldedId?: string;
   /** Concepts to keep lit while nothing is selected, so a reader arriving from a link sees where to look. */
   highlightIds?: ReadonlySet<string>;
   /** Links the reading panel offers to other views of the same series. */
@@ -72,6 +74,7 @@ export const ConceptGraphView = ({
   header,
   conversationId,
   initialSelectedId,
+  initialFoldedId,
   highlightIds,
   panelLinks,
 }: ConceptGraphViewProps) => {
@@ -95,7 +98,9 @@ export const ConceptGraphView = ({
     initialSelectedId && nodeKind(scene, initialSelectedId) === 'concept' ? initialSelectedId : null,
   );
   // Folded detail: the member whose subview is open, and the star whose children are laid out round it.
-  const [foldedRaw, setFoldedId] = useState<string | null>(null);
+  const [foldedRaw, setFoldedId] = useState<string | null>(() =>
+    initialFoldedId && scene.foldedConcepts.get(initialFoldedId)?.foldedInto === initialSelectedId ? initialFoldedId : null,
+  );
   const [expandedRaw, setExpandedFor] = useState<string | null>(null);
 
   // A revised payload can drop what was selected or filtered by; fall back rather than point at nothing.
