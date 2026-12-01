@@ -97,11 +97,11 @@ describe('matchEventConcepts', () => {
     const short = { ...series, concepts: [{ id: 's1', label: 'Trust', gloss: 'Short' }] };
     expect(matchEventConcepts(short, event([['Other', 'Short']])).size).toBe(0);
   });
-  it('matches most of the fixture event graphs to a star, and never the event-only concept', () => {
+  it('matches the theme concepts of a fixture event graph to a star, and never an event-only or detail concept', () => {
     const graph = hybridEventGraphs[Object.keys(hybridEventGraphs)[0]];
     const m = matchEventConcepts(hybridSeriesFixture, graph);
-    expect(m.size).toBe(graph.concepts.length - 1);
-    expect(m.has(graph.concepts[graph.concepts.length - 1].id)).toBe(false);
+    expect(m.size).toBeGreaterThan(3);
+    for (const c of graph.concepts) expect(m.has(c.id)).toBe(/^ev1-c\d+$/.test(c.id));
   });
 });
 

@@ -8,6 +8,7 @@ import { ConceptGraphPayload, GraphFoldedConcept } from '../types.internal';
  *
  * Shape, on purpose:
  * - Twelve Series stars. Craft is in every event; the others in anywhere from three to ten, in different subsets.
+ * - Each event graph is folded to HYBRID_EVENT_CAP concepts, like the series (see buildEventGraph).
  * - Each event graph words a star its own way: sometimes the star's label, sometimes one of the labels it also
  *   encompasses, so cross-links by wording have both kinds to match. Every event also has one concept of its own
  *   that belongs to no star.
@@ -132,17 +133,57 @@ function buildSeries(): ConceptGraphPayload {
   };
 }
 
+/** The most concepts an event's own graph draws; the rest are folded into them, exactly as in the series graph. */
+export const HYBRID_EVENT_CAP = 24;
+/** The event whose whole graph is at or under the cap, so it has no folded records at all (event 3). */
+export const HYBRID_SMALL_EVENT = 2;
+
+const DETAILS = [
+  'Workshop layout', 'Division of tasks', 'Waiting', 'Small mistakes', 'Warm-ups', 'Borrowing', 'Learning by watching',
+  'Who speaks first', 'Shared meals', 'The neighbourhood', 'Cost of materials', 'Passing things on', 'Local history',
+  'Rules nobody wrote', 'Second chances', 'Time of day', 'Sharing the load', 'Doing it badly first', 'Being watched',
+  'Newcomers', 'Older hands', 'Rhythm of work', 'Spoilage', 'Finishing touches', 'Half-built things', 'Rooms and doors',
+  'Lending a hand', 'Asking for help', 'Repetition', 'Surprises',
+]; // prettier-ignore
+const MEMBER_WORDS = [
+  'Pacing', 'Framework', 'Mess', 'Tools', 'Benches', 'Drafts', 'Rework', 'Deadlines', 'Feedback', 'Patience', 'Noise',
+  'Light', 'Handover', 'Checklists', 'Mistakes', 'Repairs', 'Offcuts', 'Samples', 'Habits', 'Rules of thumb',
+  'Shortcuts', 'Pride', 'Embarrassment', 'Praise', 'Queues', 'Breaks', 'Weather', 'Distance', 'Paperwork', 'Names',
+  'Gifts', 'Debts', 'Stories', 'Jokes', 'Silence', 'Corrections', 'Margins', 'Seasons', 'Receipts', 'Visitors',
+]; // prettier-ignore
+
+/** How many extra members (beyond a theme's other wordings) are folded into the event's survivor number `s`. */
+const extraMembers = (e: number, s: number): number =>
+  s === 0 ? (e % 3 === 0 ? 8 : 2) : s % 5 === 1 ? 2 : s % 4 === 2 ? 1 : 0;
+
+/**
+ * An event's own graph, folded to the cap like the series: at most HYBRID_EVENT_CAP concepts, each folded
+ * member a record naming its survivor, `foldedFrom` labels as the API writes them, and the survivors'
+ * contributions kept. Survivor 0 is always Craft (the theme in every event) so some events carry a big group
+ * (eleven members, more than a ring draws); one event is small enough to need no folding at all.
+ */
 function buildEventGraph(e: number): ConceptGraphPayload {
-  const list = themesIn(e);
-  const ids = list.map((t, j) => ({ id: `ev${e + 1}-c${j}`, label: wording(t, e) }));
+  const small = e === HYBRID_SMALL_EVENT;
+  const themes = themesIn(e);
+  const surface: { id: string; label: string; theme?: number }[] = themes.map((t, j) => ({
+    id: `ev${e + 1}-c${j}`,
+    label: wording(t, e),
+    theme: t,
+  }));
   const own = { id: `ev${e + 1}-own`, label: OWN_CONCEPTS[e] };
+  surface.push(own);
+  const detailCount = small ? 0 : HYBRID_EVENT_CAP - surface.length;
+  for (let k = 0; k < detailCount; k++)
+    surface.push({ id: `ev${e + 1}-d${k}`, label: DETAILS[(e * 5 + k) % DETAILS.length] });
+
   const contributions: ConceptGraphPayload['contributions'] = [];
-  for (let j = 0; j + 1 < ids.length; j++) {
+  const themeSurvivors = surface.filter((c) => c.theme !== undefined);
+  for (let j = 0; j + 1 < themeSurvivors.length; j++) {
     contributions.push({
       id: `ev${e + 1}-k${j}`,
       kind: j % 2 ? 'tempers' : 'bears on',
-      concepts: [ids[j].id, ids[j + 1].id],
-      ...(quoted(e, j) ? { statement: statement(e, ids[j].label, ids[j + 1].label) } : {}),
+      concepts: [themeSurvivors[j].id, themeSurvivors[j + 1].id],
+      ...(quoted(e, j) ? { statement: statement(e, themeSurvivors[j].label, themeSurvivors[j + 1].label) } : {}),
       provenance: { conversationId: CONV[e] },
     });
   }
@@ -153,10 +194,54 @@ function buildEventGraph(e: number): ConceptGraphPayload {
     statement: `In event ${e + 1}, someone raised ${own.label.toLowerCase()} as a thing that shapes the room.`,
     provenance: { conversationId: CONV[e] },
   });
+  for (let k = 0; k < detailCount; k++) {
+    const host = themeSurvivors[k % themeSurvivors.length];
+    contributions.push({
+      id: `ev${e + 1}-dk${k}`,
+      kind: k % 2 ? 'tempers' : 'bears on',
+      concepts: [`ev${e + 1}-d${k}`, host.id],
+      ...(quoted(e, k + 1) ? { statement: statement(e, DETAILS[(e * 5 + k) % DETAILS.length], host.label) } : {}),
+      provenance: { conversationId: CONV[e] },
+    });
+  }
+
+  const foldedConcepts: GraphFoldedConcept[] = [];
+  const foldedFrom = new Map<string, string[]>();
+  let pool = e * 7;
+  surface.forEach((c, s) => {
+    if (small) return;
+    const labels: string[] = [];
+    if (c.theme !== undefined) {
+      // The theme's other wordings are what this survivor swallowed: the Series has them as its members too.
+      const variants = [THEMES[c.theme].label, ...THEMES[c.theme].members];
+      labels.push(...variants.filter((v) => v !== c.label));
+    }
+    for (let m = 0; m < extraMembers(e, s); m++) labels.push(MEMBER_WORDS[pool++ % MEMBER_WORDS.length]);
+    const touching = contributions.filter((k) => k.concepts.includes(c.id)).map((k) => k.id);
+    labels.forEach((label, m) => {
+      // The last member of a big group is left without a record, as a v6-style label an old graph would carry.
+      if (labels.length > 6 && m === labels.length - 1) return;
+      foldedConcepts.push({
+        id: `ev${e + 1}-f${s}-${m}`,
+        label,
+        foldedInto: c.id,
+        ...(m % 2 === 0 ? { gloss: `What ${label.toLowerCase()} added to the way ${c.label.toLowerCase()} came up.` } : {}),
+        conversationIds: [CONV[e]],
+        contributions: touching.slice(0, 2),
+      });
+    });
+    if (labels.length) foldedFrom.set(c.id, labels);
+  });
   return {
     originPrompts: [],
-    concepts: [...ids, own].map((c) => ({ ...c, provenance: { conversationId: CONV[e] } })),
+    concepts: surface.map(({ id, label }) => ({
+      id,
+      label,
+      provenance: { conversationId: CONV[e] },
+      ...(foldedFrom.has(id) ? { foldedFrom: foldedFrom.get(id) } : {}),
+    })),
     contributions,
+    ...(foldedConcepts.length ? { foldedConcepts } : {}),
   };
 }
 
