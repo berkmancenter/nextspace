@@ -141,7 +141,7 @@ describe("an event's own graph", () => {
     expect(star('Craft')).toBeInTheDocument();
   });
 
-  it('is full fidelity: it shows every concept of the event graph', async () => {
+  it('draws every concept of an event graph that is already under the cap', async () => {
     render(<Harness initial={{ view: 'events', eventId: conv(3) }} />);
     const graph = hybridEventGraphs[events[2].artifactId!];
     await screen.findByRole('heading', { name: 'Event 3' });

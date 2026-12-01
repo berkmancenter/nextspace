@@ -11,6 +11,7 @@ import {
   foldedConceptGraphFixture,
   seriesConceptGraphFixture,
 } from '../../content/conceptGraphFixture';
+import { hybridEventGraphs, hybridSeriesFixture } from '../../content/hybridSeriesFixture';
 import { ConceptGraphView } from '../../components/artifacts/ConceptGraphView';
 import type { ConceptGraphPayload } from '../../types.internal';
 
@@ -44,6 +45,8 @@ const FIXTURES: [string, ConceptGraphPayload][] = [
   ['series', seriesConceptGraphFixture],
   ['grouped detail', foldedConceptGraphFixture],
   ['event series', eventSeriesConceptGraphFixture],
+  // A single event's own graph is capped and grouped like a series graph, so it is read the same way.
+  ['event graph', hybridEventGraphs[hybridSeriesFixture.sessions![0].artifactId!]],
 ];
 
 describe('the word "fold" never reaches a series reader', () => {
