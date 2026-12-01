@@ -52,6 +52,18 @@ describe('App session setup', () => {
     expect(restoreSession).toHaveBeenCalledWith({ skipCreation: true });
   });
 
+  it('never creates a guest session on the artifact fixture page, which draws samples and makes no requests', async () => {
+    await renderApp('/artifacts/preview');
+
+    expect(restoreSession).toHaveBeenCalledWith({ skipCreation: true });
+  });
+
+  it('still creates one on the real artifact pages', async () => {
+    await renderApp('/artifacts/topic/[topicId]');
+
+    expect(restoreSession).toHaveBeenCalledWith({ skipCreation: false });
+  });
+
   it.each(['/invite', '/reset-password'])(
     'never creates a guest session on %s, which mail scanners open before the person does',
     async (pathname) => {
