@@ -146,9 +146,10 @@ export const SkyCanvas = memo(function SkyCanvas({
 
   /** Whether the focused thing lights this contribution's line, or the spoke to one concept. */
   const lit = (contributionId: string, conceptIds: string[]) => {
-    if (!focusId) return false;
     if (focusId === contributionId) return true;
+    // A deep link's emphasis lights its statements with nothing hovered or selected, so it is checked first.
     if (emphasis && !hoverId) return emphasis.contributions.has(contributionId);
+    if (!focusId) return false;
     const kind = nodeKind(scene, focusId);
     if (kind === 'concept') return conceptIds.includes(focusId);
     return kind === 'prompt' && !!focus?.contributions.has(contributionId);
