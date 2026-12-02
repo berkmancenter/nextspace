@@ -115,6 +115,23 @@ export const SkyCanvas = memo(function SkyCanvas({
   const placementById = useMemo(() => new Map(placements.map((p) => [p.id, p])), [placements]);
   const labelled = useMemo(() => (orbit ? visibleLabels(scene, targetPositions) : null), [orbit, scene, targetPositions]);
   const promptPositions = useMemo(() => placePrompts(model, positions, placements), [model, positions, placements]);
+  // The open ring's label layout depends only on the ring, where its star is, and which child is hovered, so a
+  // re-render for anything else (another star hovered across the sky) reuses it.
+  const ringAt = expansion ? positions.get(expansion.survivorId) : undefined;
+  const [ringX, ringY] = [ringAt?.x, ringAt?.y];
+  const ringLabels = useMemo(() => {
+    if (!expansion || ringX === undefined || ringY === undefined) return null;
+    const ringCentre = { x: ringX, y: ringY };
+    const survivor = scene.concepts.get(expansion.survivorId);
+    const survivorR = starRadius(model.degree.get(expansion.survivorId) ?? 0);
+    return new Map(
+      layoutRingLabels(expansion.placed, ringCentre, {
+        bounds: { x0: 6, x1: G.viewBox.width - 6, y0: -VIEW_PAD + 6, y1: G.viewBox.height + VIEW_PAD - 6 },
+        obstacles: survivor ? [survivorLabelBox(ringCentre, survivorR, conceptLabelLines(survivor.label))] : [],
+        fullFor: ringHoverId,
+      }).map((l) => [l.id, l]),
+    );
+  }, [expansion, ringX, ringY, scene, model, ringHoverId]);
   const focusId = hoverId ?? selectedId;
   const hovered = useMemo(() => focusSet(model, hoverId), [model, hoverId]);
   const selection = useMemo(() => focusSet(model, selectedId), [model, selectedId]);
@@ -542,15 +559,6 @@ export const SkyCanvas = memo(function SkyCanvas({
           <g data-fold-ring={expansion.survivorId}>
             {(() => {
               const centre = positions.get(expansion.survivorId)!;
-              const survivor = scene.concepts.get(expansion.survivorId);
-              const survivorR = starRadius(model.degree.get(expansion.survivorId) ?? 0);
-              const ringLabels = new Map(
-                layoutRingLabels(expansion.placed, centre, {
-                  bounds: { x0: 6, x1: G.viewBox.width - 6, y0: -VIEW_PAD + 6, y1: G.viewBox.height + VIEW_PAD - 6 },
-                  obstacles: survivor ? [survivorLabelBox(centre, survivorR, conceptLabelLines(survivor.label))] : [],
-                  fullFor: ringHoverId,
-                }).map((l) => [l.id, l]),
-              );
               // The hovered child draws last so its whole label sits over its neighbours.
               const ordered = [...expansion.placed].sort(
                 (a, b) => Number(a.id === ringHoverId) - Number(b.id === ringHoverId),
@@ -570,7 +578,7 @@ export const SkyCanvas = memo(function SkyCanvas({
                   />
                   {ordered.map((child) => {
                     const chosen = foldedId === child.id;
-                    const label = ringLabels.get(child.id)!;
+                    const label = ringLabels?.get(child.id)!;
                     return (
                       <g
                         key={child.id}
