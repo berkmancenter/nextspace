@@ -13,6 +13,7 @@ import {
   survivorLabelBox,
 } from '../../utils/conceptFolds';
 import { GraphFoldedConcept } from '../../types.internal';
+import { estimateTextWidth } from '../../utils/conceptGraph';
 import { polarPoint } from '../../utils/conceptSky';
 
 const payload = foldedConceptGraphFixture;
@@ -25,6 +26,21 @@ const rec = (id: string, extra: Partial<GraphFoldedConcept> = {}): GraphFoldedCo
 });
 
 describe('foldsBySurvivor', () => {
+  it('groups a payload once and gives every caller the same grouping', () => {
+    expect(foldsBySurvivor(payload)).toBe(foldsBySurvivor(payload));
+    expect(foldsBySurvivor({ ...payload })).not.toBe(foldsBySurvivor(payload));
+  });
+
+  it('groups again when the payload gets different lists, so a stale grouping is never served', () => {
+    const own = { concepts: payload.concepts, foldedConcepts: payload.foldedConcepts };
+    const before = foldsBySurvivor(own);
+    own.foldedConcepts = [...(payload.foldedConcepts ?? []), rec('extra-one')];
+    const after = foldsBySurvivor(own);
+    expect(after).not.toBe(before);
+    expect(after.get('s-c-trust')!.map((f) => f.id)).toContain('extra-one');
+    expect(before.get('s-c-trust')!.map((f) => f.id)).not.toContain('extra-one');
+  });
+
   it('groups records by survivor, sorted by label', () => {
     expect(folds.get('s-c-trust')!.map((f) => f.label)).toEqual(['Dependability', 'Reliability']);
     expect(folds.get('s-c-skepticism')).toHaveLength(10);
@@ -133,6 +149,21 @@ describe('foldRing', () => {
   });
 });
 
+describe('label sizing', () => {
+  it('sizes the survivor label and the ring labels from one per-character width', () => {
+    const centre = { x: 500, y: 300 };
+    const width = (b: { x0: number; x1: number }) => b.x1 - b.x0;
+    expect(width(survivorLabelBox(centre, 8, ['Generative ghosts']))).toBeCloseTo(
+      estimateTextWidth('Generative ghosts', 12),
+    );
+    const bounds = { x0: 0, x1: 1000, y0: -30, y1: 710 };
+    const placed = [{ id: 'm0', label: 'Doubt', position: { x: 562, y: 300 } }];
+    const [l] = layoutRingLabels(placed, centre, { bounds });
+    const alone = layoutRingLabels(placed, centre, { bounds, charWidth: estimateTextWidth('x', 12) });
+    expect(l).toEqual(alone[0]);
+  });
+});
+
 describe('layoutRingLabels', () => {
   const bounds = { x0: 6, x1: 994, y0: -30, y1: 710 };
   // Positions are clamped the way ConceptGraphView clamps them, so a star at the edge keeps its children on stage.
@@ -145,7 +176,11 @@ describe('layoutRingLabels', () => {
         position: { x: Math.min(976, Math.max(24, at.x)), y: Math.min(666, Math.max(14, at.y)) },
       };
     });
-  const boxOf = (l: ReturnType<typeof layoutRingLabels>[number], p: { x: number; y: number }, charWidth = 6.4) => {
+  const boxOf = (
+    l: ReturnType<typeof layoutRingLabels>[number],
+    p: { x: number; y: number },
+    charWidth = estimateTextWidth('x', 12),
+  ) => {
     const w = l.text.length * charWidth;
     const x = p.x + l.dx;
     const x0 = l.anchor === 'start' ? x : l.anchor === 'end' ? x - w : x - w / 2;

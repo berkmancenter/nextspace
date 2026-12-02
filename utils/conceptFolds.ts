@@ -1,4 +1,5 @@
 import { ConceptGraphPayload, GraphConcept, GraphFoldedConcept } from '../types.internal';
+import { estimateTextWidth } from './conceptGraph';
 import { Point, polarPoint } from './conceptSky';
 
 /*
@@ -17,8 +18,30 @@ export const FOLD_RING_RADIUS = 62;
 /**
  * Folded records grouped by the surface concept they were folded into, each group sorted by label. A record
  * pointing at a concept that is not on the surface, or repeating an id, is dropped rather than drawn.
+ * The result is shared between callers of the same payload, so treat it as read-only.
  */
 export function foldsBySurvivor(payload: FoldPayload): Map<string, GraphFoldedConcept[]> {
+  // Several callers group the same payload (the scene, search on every keystroke, a deep link's event lookups), so
+  // the grouping is kept per payload. It is only reused while the payload still holds the same two lists.
+  const cached = groupingCache.get(payload);
+  if (cached && cached.concepts === payload.concepts && cached.foldedConcepts === payload.foldedConcepts) {
+    return cached.folds;
+  }
+  const folds = groupFolds(payload);
+  groupingCache.set(payload, { concepts: payload.concepts, foldedConcepts: payload.foldedConcepts, folds });
+  return folds;
+}
+
+const groupingCache = new WeakMap<
+  object,
+  {
+    concepts: FoldPayload['concepts'];
+    foldedConcepts: FoldPayload['foldedConcepts'];
+    folds: Map<string, GraphFoldedConcept[]>;
+  }
+>();
+
+function groupFolds(payload: FoldPayload): Map<string, GraphFoldedConcept[]> {
   const surface = new Set((payload.concepts ?? []).map((c) => c.id));
   const seen = new Set<string>();
   const out = new Map<string, GraphFoldedConcept[]>();
@@ -182,12 +205,15 @@ const LABEL_GAP = 10;
 const LABEL_ASCENT = 10;
 const LABEL_DESCENT = 3;
 const MIN_CHARS = 6;
+/** The sky draws every label at 12px; one width per character, from the same estimate the rest of the sky uses. */
+const LABEL_FONT_SIZE = 12;
+const LABEL_CHAR_WIDTH = estimateTextWidth('x', LABEL_FONT_SIZE);
 
 const cut = (s: string, chars: number) => (s.length <= chars ? s : `${s.slice(0, Math.max(chars - 1, 1)).trimEnd()}…`);
 const overlaps = (a: LabelBox, b: LabelBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 /** Box of the survivor's own (centred, possibly multi-line) label, so ring labels can keep off it. */
-export function survivorLabelBox(centre: Point, radius: number, lines: string[], charWidth = 6.8): LabelBox {
+export function survivorLabelBox(centre: Point, radius: number, lines: string[], charWidth = LABEL_CHAR_WIDTH): LabelBox {
   const w = Math.max(0, ...lines.map((l) => l.length)) * charWidth;
   return {
     x0: centre.x - w / 2,
@@ -206,7 +232,7 @@ export function survivorLabelBox(centre: Point, radius: number, lines: string[],
 export function layoutRingLabels(
   placed: FoldRing['placed'],
   centre: Point,
-  { bounds, obstacles = [], fullFor = null, charWidth = 6.4, maxChars = 26 }: RingLabelOptions,
+  { bounds, obstacles = [], fullFor = null, charWidth = LABEL_CHAR_WIDTH, maxChars = 26 }: RingLabelOptions,
 ): RingLabel[] {
   const taken: LabelBox[] = [
     ...obstacles,
