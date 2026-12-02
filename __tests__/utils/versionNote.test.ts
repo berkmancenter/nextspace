@@ -33,4 +33,17 @@ describe('displayVersionNote', () => {
     expect(displayVersionNote(null)).toBe('');
     expect(displayVersionNote('')).toBe('');
   });
+
+  it('rewrites sentence-initial and differently cased legacy wording, keeping the capital', () => {
+    expect(
+      displayVersionNote(
+        'Folded 5 concepts into related ones to stay within 24. Each is still listed under the concept it was folded into',
+      ),
+    ).toBe(
+      'Grouped 5 concepts into related themes to stay within 24. Each is still listed under the theme it was grouped into',
+    );
+    expect(displayVersionNote('x — FOLDED 1 concept (1 Folded automatically) into related ones')).toBe(
+      'x — Grouped 1 concept (1 grouped automatically) into related themes',
+    );
+  });
 });
