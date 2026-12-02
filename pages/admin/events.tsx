@@ -115,14 +115,19 @@ const EventCard = ({
     setWaitingOnAction(true);
 
     try {
-      // Use the scheduled time or created time for the report date
-      const reportDate = event.scheduledTime ? new Date(event.scheduledTime) : new Date(event.createdAt!);
+      // scheduledTime (what the audience was told) is the meaningful boundary for classifying
+      // pregame-vs-live behavior - startTime (when staff actually flipped the event active) can
+      // happen earlier, e.g. for setup, which would shift that boundary in a way that doesn't
+      // reflect when attendees were actually expected to show up. createdAt is only a last-resort
+      // fallback so there's always some date to ask Matomo about, never a stand-in for a real time.
+      const trueStartTime = event.scheduledTime ?? event.startTime;
+      const reportDate = trueStartTime ? new Date(trueStartTime) : new Date(event.createdAt!);
 
       /* Each report type is independently valid or not depending on the conversation type
          (e.g. userMetrics doesn't apply without an eventAssistant conversation) — allSettled
          so one being inapplicable never blocks the other from downloading. */
       const [userMetricsResult, directMessagesResult] = await Promise.allSettled([
-        generateAndDownloadUserMetricsReport(event.id!, reportDate),
+        generateAndDownloadUserMetricsReport(event.id!, reportDate, event.preEventMinutes, Boolean(trueStartTime)),
         generateAndDownloadDirectMessageResponsesReport(event.id!),
       ]);
 

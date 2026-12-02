@@ -258,10 +258,11 @@ user1,5`;
 
       await generateAndDownloadUserMetricsReport(mockConversationId, customDate);
 
-      // Verify Matomo API was called with correct date
+      // Verify Matomo API was called with a range padded a day on each side of the event date,
+      // so Matomo's own (not necessarily UTC) day-bucketing can't miss an evening event.
       const fetchCall = (global.fetch as jest.Mock).mock.calls[0];
       const body = JSON.parse(fetchCall[1].body);
-      expect(body.params.date).toBe('2025-12-25');
+      expect(body.params.date).toBe('2025-12-24,2025-12-26');
     });
 
     it('should filter Matomo visit details by conversationId', async () => {

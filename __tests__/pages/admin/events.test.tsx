@@ -1406,6 +1406,8 @@ describe('Events Page - Event Ownership', () => {
         expect(generateAndDownloadUserMetricsReport).toHaveBeenCalledWith(
           inactiveEvent.id,
           new Date(inactiveEvent.scheduledTime),
+          undefined,
+          true,
         );
         expect(generateAndDownloadDirectMessageResponsesReport).toHaveBeenCalledWith(inactiveEvent.id);
       });
@@ -1469,6 +1471,8 @@ describe('Events Page - Event Ownership', () => {
         expect(generateAndDownloadUserMetricsReport).toHaveBeenCalledWith(
           inactiveEvent.id,
           new Date(inactiveEvent.createdAt!),
+          undefined,
+          false,
         );
       });
     });
