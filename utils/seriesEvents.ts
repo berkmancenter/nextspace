@@ -194,6 +194,21 @@ export function seriesNavQuery(nav: SeriesNav): { view?: string; event?: string;
   };
 }
 
+/** The query keys a series nav owns: a nav state that does not set one of these must clear it. */
+export const SERIES_NAV_KEYS = ['view', 'event', 'star', 'member'];
+
+/** The page's query for a nav: its own unrelated keys kept, every nav key replaced by the nav's. */
+export function seriesQueryFor(
+  query: Record<string, string | string[] | undefined>,
+  nav: SeriesNav,
+): Record<string, string | string[]> {
+  const kept = Object.fromEntries(
+    Object.entries(query).filter(([k, v]) => k !== 'topicId' && v !== undefined && !SERIES_NAV_KEYS.includes(k)),
+  );
+  const nextNav = Object.fromEntries(Object.entries(seriesNavQuery(nav)).filter(([, v]) => v !== undefined));
+  return { ...kept, ...nextNav } as Record<string, string | string[]>;
+}
+
 /**
  * Where a Series chip's wording shows up in an event's own graph: the star that carries that label (select
  * it) or, failing that, the member folded into a star there (select the star, open the member). By label

@@ -6,7 +6,7 @@ import { ArtifactsBrowser } from '../../../components';
 import { useAnalytics } from '../../../hooks/useAnalytics';
 import { useSessionJoin } from '../../../hooks';
 import { CheckAuthHeader } from '../../../utils';
-import { SeriesNav, parseSeriesNav, seriesNavQuery } from '../../../utils/seriesEvents';
+import { SeriesNav, parseSeriesNav, seriesQueryFor } from '../../../utils/seriesEvents';
 import { ArtifactContainer, AuthType } from '../../../types.internal';
 
 export const getServerSideProps = async (context: { req: any }) => {
@@ -52,12 +52,7 @@ export default function TopicArtifactsPage({ authType }: { authType: AuthType })
     router.replace({ query: { ...router.query, ...patch } }, undefined, { shallow: true });
 
   const seriesNav = parseSeriesNav(router.query);
-  const NAV_KEYS = ['view', 'event', 'star'];
-  const queryFor = (nav: SeriesNav) => {
-    const kept = Object.fromEntries(Object.entries(router.query).filter(([k]) => k !== 'topicId' && !NAV_KEYS.includes(k)));
-    const nextNav = Object.fromEntries(Object.entries(seriesNavQuery(nav)).filter(([, v]) => v !== undefined));
-    return { ...kept, ...nextNav } as Record<string, string | string[]>;
-  };
+  const queryFor = (nav: SeriesNav) => seriesQueryFor(router.query, nav);
   // The address of a place on this page, kept to this page's own query (the passcode and open artifact stay).
   const hrefFor = (nav: SeriesNav) => {
     const params = new URLSearchParams();

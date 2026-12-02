@@ -6,6 +6,7 @@ import {
   parseSeriesNav,
   seriesEvents,
   seriesNavQuery,
+  seriesQueryFor,
   summariseEvent,
 } from '../../utils/seriesEvents';
 import type { ConceptGraphPayload } from '../../types.internal';
@@ -218,5 +219,23 @@ describe('deep links', () => {
       const q = Object.fromEntries(Object.entries(seriesNavQuery(nav)).filter(([, v]) => v !== undefined));
       expect(parseSeriesNav(q)).toEqual(nav);
     }
+  });
+});
+
+describe('seriesQueryFor', () => {
+  it('clears a stale member when the next nav has none', () => {
+    const query = { topicId: 't', event: 'A', member: 'X', artifactPasscode: 'pw' };
+    expect(seriesQueryFor(query, { view: 'events', eventId: 'B' })).toEqual({
+      artifactPasscode: 'pw',
+      event: 'B',
+    });
+    expect(seriesQueryFor(query, { view: 'events' })).toEqual({ artifactPasscode: 'pw', view: 'events' });
+  });
+
+  it('replaces the member when the next nav names another', () => {
+    expect(seriesQueryFor({ event: 'A', member: 'X' }, { view: 'events', eventId: 'A', memberId: 'Y' })).toEqual({
+      event: 'A',
+      member: 'Y',
+    });
   });
 });
