@@ -124,6 +124,27 @@ describe('the Series / Events toggle', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'Event 1' })).toBeInTheDocument();
   });
+
+  it('retries only the event that failed, leaving the other loaded events alone', async () => {
+    const user = userEvent.setup();
+    const calls: Record<string, number> = {};
+    const load = jest.fn(async (artifactId: string) => {
+      calls[artifactId] = (calls[artifactId] ?? 0) + 1;
+      if (artifactId === events[0].artifactId && calls[artifactId] === 1) throw new Error('boom');
+      return loadHybridEventGraph(artifactId);
+    });
+    render(<Harness load={load} initial={{ view: 'events' }} />);
+    await waitFor(() => expect(Object.keys(calls)).toHaveLength(events.filter((e) => e.artifactId).length));
+    await user.click(within(rows()[0]).getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    await screen.findByRole('heading', { name: 'Event 1' });
+    expect(calls[events[0].artifactId!]).toBe(2);
+    await user.click(screen.getByRole('button', { name: 'Back to events' }));
+    expect(rows()).toHaveLength(15);
+    // Back on the list every event is wanted again: only the retried one has a new attempt.
+    for (const e of events.slice(1)) if (e.artifactId) expect(calls[e.artifactId]).toBe(1);
+    expect(calls[events[0].artifactId!]).toBe(2);
+  });
 });
 
 describe("an event's own graph", () => {
@@ -334,6 +355,29 @@ describe('cross-links with event graphs folded to the cap', () => {
     await screen.findByRole('button', { name: 'Back to events' });
     expect(within(panel()).getByText(/Concepts are stars/)).toBeInTheDocument();
     expect(within(panel()).queryByRole('heading', { name: /Handiwork/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('arriving at the same event for a different member', () => {
+  it('shows the new member, not the one the reader arrived at first', async () => {
+    const members = (hybridSeriesFixture.foldedConcepts ?? []).filter(
+      (f, i, all) => all.findIndex((o) => o.label === f.label) === i,
+    );
+    const [first, second] = members;
+    const event = steadyEvent({
+      foldedConcepts: [
+        { id: 'x-m', label: first.label, foldedInto: 'x-a', gloss: 'First member gloss.' },
+        { id: 'x-n', label: second.label, foldedInto: 'x-a', gloss: 'Second member gloss.' },
+      ],
+    });
+    const nav = (memberId: string): SeriesNav => ({ view: 'events', eventId: conv(1), memberId });
+    const view = (n: SeriesNav) => (
+      <SeriesHybridView payload={hybridSeriesFixture} nav={n} onNav={jest.fn()} loadEvent={async () => event} />
+    );
+    const { rerender } = render(view(nav(first.id)));
+    expect(await screen.findByRole('heading', { name: `${first.label}, part of Steadiness` })).toBeInTheDocument();
+    rerender(view(nav(second.id)));
+    expect(await screen.findByRole('heading', { name: `${second.label}, part of Steadiness` })).toBeInTheDocument();
   });
 });
 

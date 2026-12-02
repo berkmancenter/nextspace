@@ -44,7 +44,8 @@ const FETCH_POOL = 4;
  */
 function useEventGraphs(events: SeriesEvent[], wanted: string[], loadEvent: SeriesHybridViewProps['loadEvent']) {
   const [states, setStates] = useState<Record<string, EventGraphState | undefined>>({});
-  const [attempt, setAttempt] = useState(0);
+  // Retries are counted per event, so retrying one failed event leaves every other loaded event alone.
+  const [attempts, setAttempts] = useState<Record<string, number>>({});
   const loader = useRef(loadEvent);
   loader.current = loadEvent;
   const started = useRef(new Set<string>());
@@ -60,11 +61,10 @@ function useEventGraphs(events: SeriesEvent[], wanted: string[], loadEvent: Seri
 
   useEffect(() => {
     const ids = new Set(wantedKey ? wantedKey.split('|') : []);
-    const todo = events.filter(
-      (e) => e.artifactId && ids.has(e.conversationId) && !started.current.has(`${e.artifactId}#${attempt}`),
-    );
+    const attemptKey = (e: SeriesEvent) => `${e.artifactId}#${attempts[e.conversationId] ?? 0}`;
+    const todo = events.filter((e) => e.artifactId && ids.has(e.conversationId) && !started.current.has(attemptKey(e)));
     if (todo.length === 0) return;
-    for (const e of todo) started.current.add(`${e.artifactId}#${attempt}`);
+    for (const e of todo) started.current.add(attemptKey(e));
     setStates((s) => ({
       ...s,
       ...Object.fromEntries(todo.map((e) => [e.conversationId, { status: 'loading' } as EventGraphState])),
@@ -84,11 +84,11 @@ function useEventGraphs(events: SeriesEvent[], wanted: string[], loadEvent: Seri
       }
     };
     for (let i = 0; i < Math.min(FETCH_POOL, todo.length); i++) void worker();
-  }, [events, wantedKey, attempt]);
+  }, [events, wantedKey, attempts]);
 
   const retry = useCallback((conversationId: string) => {
     setStates((s) => ({ ...s, [conversationId]: undefined }));
-    setAttempt((n) => n + 1);
+    setAttempts((a) => ({ ...a, [conversationId]: (a[conversationId] ?? 0) + 1 }));
   }, []);
   return { states, retry };
 }
@@ -351,7 +351,7 @@ function EventGraphView({
       )}
       <Box sx={{ flex: 1, minHeight: 0 }}>
         <ConceptGraphView
-          key={`event:${event.conversationId}`}
+          key={`event:${event.conversationId}:${memberId ?? ''}`}
           payload={state.payload}
           panelLinks={links}
           highlightIds={highlight}
