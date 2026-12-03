@@ -6,6 +6,7 @@ import { ArtifactsBrowser } from '../../../components';
 import { useAnalytics } from '../../../hooks/useAnalytics';
 import { useSessionJoin } from '../../../hooks';
 import { CheckAuthHeader } from '../../../utils';
+import { SeriesNav, parseSeriesNav, seriesQueryFor } from '../../../utils/seriesEvents';
 import { ArtifactContainer, AuthType } from '../../../types.internal';
 
 export const getServerSideProps = async (context: { req: any }) => {
@@ -21,6 +22,13 @@ export const getServerSideProps = async (context: { req: any }) => {
  * is refined rather than rebuilt (each event that ends merges into what the series already
  * knows), so its version history is a record of how the group's understanding developed, and
  * a concept returned to across sessions is one node with a high degree rather than several.
+ *
+ * The series graph has two ways in, a toggle between Series (the capped sky) and Events (a list, each
+ * opening that event's own graph). Where you are lives in the address, so a link can be sent:
+ * no parameter is the Series; `?view=events` the Events list; `?event=<conversation id>` that event's
+ * graph; `?star=<concept id>` a Series star selected, or, together with `event`, the concepts in that event
+ * worded like the star lit; `?member=<member id>` with `event`, the Series chip whose wording to find there (its
+ * star or member is selected in that event, by label). Moving between them adds a history entry, so Back does what it should.
  *
  * The series' own room gets `artifact:version` and `artifact:generationFailed` notices the
  * same way a conversation's room does, so a series graph regenerating updates live here too.
@@ -43,6 +51,18 @@ export default function TopicArtifactsPage({ authType }: { authType: AuthType })
   const setQuery = (patch: Record<string, string>) =>
     router.replace({ query: { ...router.query, ...patch } }, undefined, { shallow: true });
 
+  const seriesNav = parseSeriesNav(router.query);
+  const queryFor = (nav: SeriesNav) => seriesQueryFor(router.query, nav);
+  // The address of a place on this page, kept to this page's own query (the passcode and open artifact stay).
+  const hrefFor = (nav: SeriesNav) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(queryFor(nav))) for (const one of Array.isArray(v) ? v : [v]) params.append(k, one);
+    const qs = params.toString();
+    return `${router.asPath.split('?')[0].split('#')[0]}${qs ? `?${qs}` : ''}`;
+  };
+  const goTo = (nav: SeriesNav) =>
+    router.push({ pathname: router.pathname, query: { topicId, ...queryFor(nav) } }, undefined, { shallow: true });
+
   if (!router.isReady) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
@@ -62,12 +82,15 @@ export default function TopicArtifactsPage({ authType }: { authType: AuthType })
         authType={authType}
         socket={socket}
         selectedArtifactId={selectedFromUrl}
+        seriesNav={seriesNav}
+        onSeriesNav={goTo}
+        seriesHrefFor={hrefFor}
         onSelectArtifact={(artifactId) => setQuery({ artifact: artifactId })}
         onPasscodeSubmit={(passcode) => {
           setSubmittedPasscode(passcode);
           setQuery({ artifactPasscode: passcode });
         }}
-        emptyMessage="Nothing has been published from this series yet. A concept graph is written here as its events end, folding each one into what the series already knows."
+        emptyMessage="Nothing has been published from this series yet. A concept graph is written here as its events end, merging each one into what the series already knows."
       />
     </>
   );

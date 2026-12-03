@@ -1,7 +1,9 @@
-import React, { memo, useEffect, useId, useMemo, useRef } from 'react';
+import React, { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Box } from '@mui/material';
+import { FOLD_RING_RADIUS, FoldRing, foldCount, layoutRingLabels, survivorLabelBox } from '../../../utils/conceptFolds';
 import {
   ContributionPlacement,
+  FocusSet,
   Point,
   PROMPT_PILL,
   SkyFilterState,
@@ -45,6 +47,16 @@ interface SkyCanvasProps {
   onDwell?: (name: string) => void;
   /** A click on the sky: selects, or clears when the thing is already selected. */
   onToggle: (id: string) => void;
+  /**
+   * What to keep at full strength instead of the selection's own constellation, while nothing is hovered:
+   * an open folded member lights only its statements, an expanded star only itself and what touches it.
+   */
+  emphasis?: FocusSet | null;
+  /** An expanded star's folded children, laid out round it. Everything else dims. */
+  expansion?: (FoldRing & { survivorId: string; survivorLabel: string }) | null;
+  /** The folded child whose subview is open, to ring it. */
+  foldedId?: string | null;
+  onOpenFolded?: (id: string) => void;
 }
 
 /** Air above and below the 1000x680 frame: a star on Orbit's outer ring sits 20 units from the edge, and its label hangs below it. */
@@ -53,6 +65,8 @@ const RING_OFFSET = 3.5;
 const RING_WIDTH = 2.25;
 const SELECT_RING_OFFSET = 9;
 const HIT_PAD = 12;
+const FOLD_CHILD_RADIUS = 5;
+const FOLD_RING_DRAW_RADIUS = FOLD_RING_RADIUS;
 /** How long a node must stay hovered or focused before it counts as looked at rather than passed over. */
 export const DWELL_MS = 500;
 /** An invisible stroke wide enough to hover or tap a line, which is only 1.25px itself. */
@@ -85,18 +99,44 @@ export const SkyCanvas = memo(function SkyCanvas({
   onHover,
   onDwell,
   onToggle,
+  emphasis = null,
+  expansion = null,
+  foldedId = null,
+  onOpenFolded,
 }: SkyCanvasProps) {
   const { model } = scene;
   const uid = useId();
   const glowId = `${uid}-glow`;
   const skyId = `${uid}-bg`;
+  // The ring child under the pointer or focus: its label is shown whole, even when it was cut to fit.
+  const [ringHoverId, setRingHoverId] = useState<string | null>(null);
 
   const placements = useMemo(() => placeContributions(model, positions), [model, positions]);
   const placementById = useMemo(() => new Map(placements.map((p) => [p.id, p])), [placements]);
   const labelled = useMemo(() => (orbit ? visibleLabels(scene, targetPositions) : null), [orbit, scene, targetPositions]);
   const promptPositions = useMemo(() => placePrompts(model, positions, placements), [model, positions, placements]);
+  // The open ring's label layout depends only on the ring, where its star is, and which child is hovered, so a
+  // re-render for anything else (another star hovered across the sky) reuses it.
+  const ringAt = expansion ? positions.get(expansion.survivorId) : undefined;
+  const [ringX, ringY] = [ringAt?.x, ringAt?.y];
+  const ringLabels = useMemo(() => {
+    if (!expansion || ringX === undefined || ringY === undefined) return null;
+    const ringCentre = { x: ringX, y: ringY };
+    const survivor = scene.concepts.get(expansion.survivorId);
+    const survivorR = starRadius(model.degree.get(expansion.survivorId) ?? 0);
+    return new Map(
+      layoutRingLabels(expansion.placed, ringCentre, {
+        bounds: { x0: 6, x1: G.viewBox.width - 6, y0: -VIEW_PAD + 6, y1: G.viewBox.height + VIEW_PAD - 6 },
+        obstacles: survivor ? [survivorLabelBox(ringCentre, survivorR, conceptLabelLines(survivor.label))] : [],
+        fullFor: ringHoverId,
+      }).map((l) => [l.id, l]),
+    );
+  }, [expansion, ringX, ringY, scene, model, ringHoverId]);
   const focusId = hoverId ?? selectedId;
-  const focus = useMemo(() => focusSet(model, focusId), [model, focusId]);
+  const hovered = useMemo(() => focusSet(model, hoverId), [model, hoverId]);
+  const selection = useMemo(() => focusSet(model, selectedId), [model, selectedId]);
+  // A hover still wins, so a reader can look around while a folded member is open.
+  const focus = hoverId ? hovered : (emphasis ?? selection);
 
   // One event per continuous hover: the timer is keyed on the hovered id alone, so leaving, a new target or
   // unmounting cancels it, while a new scene or callback identity mid-hover (a filter change, a parent
@@ -123,8 +163,10 @@ export const SkyCanvas = memo(function SkyCanvas({
 
   /** Whether the focused thing lights this contribution's line, or the spoke to one concept. */
   const lit = (contributionId: string, conceptIds: string[]) => {
-    if (!focusId) return false;
     if (focusId === contributionId) return true;
+    // A deep link's emphasis lights its statements with nothing hovered or selected, so it is checked first.
+    if (emphasis && !hoverId) return emphasis.contributions.has(contributionId);
+    if (!focusId) return false;
     const kind = nodeKind(scene, focusId);
     if (kind === 'concept') return conceptIds.includes(focusId);
     return kind === 'prompt' && !!focus?.contributions.has(contributionId);
@@ -419,6 +461,8 @@ export const SkyCanvas = memo(function SkyCanvas({
             const ringR = r + RING_OFFSET;
             const arcs = scene.sessionCount > 0 ? sessionArcs(sessions, ringR) : [];
             const lines = conceptLabelLines(concept.label);
+            const folds = foldCount(concept, scene.folds);
+            const marker = polarPoint({ x: 0, y: 0 }, ringR + 7, Math.PI / 4);
             return (
               <g
                 key={concept.id}
@@ -426,7 +470,10 @@ export const SkyCanvas = memo(function SkyCanvas({
                 transform={translate(at)}
                 opacity={opacity}
                 data-concept-id={concept.id}
-                {...bind(concept.id, `${concept.label}, concept, ${degree} ${degree === 1 ? 'connection' : 'connections'}`)}
+                {...bind(
+                  concept.id,
+                  `${concept.label}, concept, ${degree} ${degree === 1 ? 'connection' : 'connections'}${folds > 0 ? `, also encompasses ${folds}` : ''}`,
+                )}
               >
                 <circle r={r + HIT_PAD} fill="transparent" />
                 <circle
@@ -467,6 +514,21 @@ export const SkyCanvas = memo(function SkyCanvas({
                   strokeDasharray="3 3"
                 />
                 <circle r={r} fill={cgVar('star')} />
+                {folds > 0 && (
+                  // The satellite: a small moon on the star's upper right. Decorative; the aria label carries the count.
+                  <circle
+                    data-fold-marker={folds}
+                    aria-hidden="true"
+                    cx={marker.x}
+                    cy={marker.y}
+                    r={2.6}
+                    fill={cgVar('star')}
+                    fillOpacity={0.75}
+                    stroke={cgVar('surfaceSky')}
+                    strokeWidth={1}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
                 {(!labelled || labelled.has(concept.id) || concept.id === focusId || concept.id === selectedId) && (
                   <text
                     y={r + 16}
@@ -491,6 +553,109 @@ export const SkyCanvas = memo(function SkyCanvas({
             );
           })}
         </g>
+
+        {/* Phase 2: a star's folded children in a small ring round it. Over everything, so each can be reached. */}
+        {expansion && positions.get(expansion.survivorId) && (
+          <g data-fold-ring={expansion.survivorId}>
+            {(() => {
+              const centre = positions.get(expansion.survivorId)!;
+              // The hovered child draws last so its whole label sits over its neighbours.
+              const ordered = [...expansion.placed].sort(
+                (a, b) => Number(a.id === ringHoverId) - Number(b.id === ringHoverId),
+              );
+              return (
+                <>
+                  <circle
+                    aria-hidden="true"
+                    cx={centre.x}
+                    cy={centre.y}
+                    r={FOLD_RING_DRAW_RADIUS}
+                    fill="none"
+                    stroke={cgVar('star')}
+                    strokeOpacity={0.18}
+                    strokeDasharray="2 4"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                  {ordered.map((child) => {
+                    const chosen = foldedId === child.id;
+                    const label = ringLabels?.get(child.id)!;
+                    return (
+                      <g
+                        key={child.id}
+                        className="cg-node cg-bloom"
+                        data-folded-id={child.id}
+                        transform={translate(child.position)}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${child.label}, part of ${expansion.survivorLabel}`}
+                        onPointerEnter={() => setRingHoverId(child.id)}
+                        onPointerLeave={() => setRingHoverId((id) => (id === child.id ? null : id))}
+                        onFocus={() => setRingHoverId(child.id)}
+                        onBlur={() => setRingHoverId((id) => (id === child.id ? null : id))}
+                        aria-pressed={chosen}
+                        onClick={() => onOpenFolded?.(child.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onOpenFolded?.(child.id);
+                          }
+                        }}
+                      >
+                        <circle r={HIT_PAD + 2} fill="transparent" />
+                        <circle
+                          className="cg-focus-ring"
+                          r={FOLD_CHILD_RADIUS + 6}
+                          fill="none"
+                          stroke={cgVar('focusRing')}
+                          strokeWidth={2}
+                          strokeDasharray="3 3"
+                        />
+                        {chosen && (
+                          <circle
+                            r={FOLD_CHILD_RADIUS + 4}
+                            fill="none"
+                            stroke={cgVar('link')}
+                            strokeWidth={G.star.selectedRingWidth}
+                          />
+                        )}
+                        <circle r={FOLD_CHILD_RADIUS} fill={cgVar('star')} />
+                        <text
+                          x={label.dx}
+                          y={label.dy}
+                          textAnchor={label.anchor}
+                          fill={cgVar('textPrimary')}
+                          fontSize={12}
+                          stroke={cgVar('surfaceSky')}
+                          strokeWidth={G.label.strokeWidth}
+                          strokeLinejoin="round"
+                          paintOrder="stroke"
+                          style={{ pointerEvents: 'none', fontFamily: 'var(--cg-font-sans)' }}
+                        >
+                          {label.text}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  {expansion.overflow > 0 && (
+                    <text
+                      x={centre.x}
+                      y={centre.y - FOLD_RING_DRAW_RADIUS - 12}
+                      textAnchor="middle"
+                      fill={cgVar('textSecondary')}
+                      fontSize={12}
+                      stroke={cgVar('surfaceSky')}
+                      strokeWidth={G.label.strokeWidth}
+                      paintOrder="stroke"
+                      style={{ pointerEvents: 'none', fontFamily: 'var(--cg-font-sans)' }}
+                    >
+                      +{expansion.overflow} in panel
+                    </text>
+                  )}
+                </>
+              );
+            })()}
+          </g>
+        )}
       </svg>
 
       {filter.isEmpty && (

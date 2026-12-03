@@ -1,14 +1,15 @@
 import { Box } from '@mui/material';
-import { SkyScene } from './scene';
+import { MANY_SESSIONS, SkyScene } from './scene';
 import {
   PromptPillMark,
   QuoteLineMark,
+  SessionBadge,
   StarMark,
   StatementDiamondMark,
   SummaryDiamondMark,
   SummaryLineMark,
 } from './SkyMarks';
-import { cgVar, sessionVar } from './tokens';
+import { SESSION_PALETTE, cgVar } from './tokens';
 
 const itemSx = { display: 'inline-flex', alignItems: 'center', gap: 1 };
 
@@ -53,33 +54,48 @@ export function SkyLegend({ scene }: { scene: SkyScene }) {
           </Box>
         )}
       </Box>
-      {sessions.length > 0 && (
-        <Box
-          component="ul"
-          aria-label="Session colours"
-          sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '8px 18px', alignItems: 'center' }}
-        >
-          <Box component="li" sx={{ color: cgVar('textSecondary') }}>
-            Ring colour is the session
-          </Box>
-          {sessions.map((i) => (
-            <Box component="li" key={i} sx={itemSx}>
-              <Box
-                component="span"
-                aria-hidden="true"
-                sx={{
-                  width: 12,
-                  height: 12,
-                  borderRadius: '50%',
-                  border: `2.5px solid ${sessionVar(i)}`,
-                  boxSizing: 'border-box',
-                }}
-              />
-              {scene.sessionLabels[i]}
-            </Box>
-          ))}
+      {sessions.length > 0 && <SessionKey scene={scene} sessions={sessions} />}
+    </Box>
+  );
+}
+
+/**
+ * The session key: a numbered, coloured ring per session. Past the palette the colours repeat and the number
+ * is what tells sessions apart; past six the key folds into a disclosure so many events do not push the sky away.
+ */
+function SessionKey({ scene, sessions }: { scene: SkyScene; sessions: number[] }) {
+  const list = (
+    <Box
+      component="ul"
+      aria-label="Session colours"
+      sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '8px 18px', alignItems: 'center' }}
+    >
+      {sessions.map((i) => (
+        <Box component="li" key={i} sx={itemSx}>
+          <SessionBadge index={i} size={20} ring />
+          {scene.sessionLabels[i]}
         </Box>
-      )}
+      ))}
+    </Box>
+  );
+  const intro =
+    sessions.length > SESSION_PALETTE.length
+      ? `Ring colour and number are the session (colours repeat after ${SESSION_PALETTE.length}; read the number)`
+      : 'Ring colour and number are the session';
+  if (sessions.length <= MANY_SESSIONS) {
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box component="span">{intro}</Box>
+        {list}
+      </Box>
+    );
+  }
+  return (
+    <Box component="details" sx={{ '& > summary': { cursor: 'pointer', minHeight: 32, display: 'list-item' } }}>
+      <summary>
+        {intro}: {sessions.length} sessions
+      </summary>
+      <Box sx={{ mt: 1 }}>{list}</Box>
     </Box>
   );
 }

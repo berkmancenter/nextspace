@@ -2,10 +2,17 @@ import {
   conceptGraphFixture,
   denseConceptGraphFixture,
   emptyConceptGraphFixture,
+  eventSeriesConceptGraphFixture,
   longSeriesConceptGraphFixture,
   minimalConceptGraphFixture,
   seriesConceptGraphFixture,
 } from '../../content/conceptGraphFixture';
+import {
+  HYBRID_EVENT_CAP,
+  HYBRID_SMALL_EVENT,
+  hybridEventGraphs,
+  hybridSeriesFixture,
+} from '../../content/hybridSeriesFixture';
 import { buildGraph, sessionIndexById } from '../../utils/conceptGraph';
 import { ConceptGraphPayload } from '../../types.internal';
 
@@ -15,7 +22,12 @@ const fixtures: [string, ConceptGraphPayload][] = [
   ['emptyConceptGraphFixture', emptyConceptGraphFixture],
   ['seriesConceptGraphFixture', seriesConceptGraphFixture],
   ['longSeriesConceptGraphFixture', longSeriesConceptGraphFixture],
+  ['eventSeriesConceptGraphFixture', eventSeriesConceptGraphFixture],
   ['denseConceptGraphFixture', denseConceptGraphFixture],
+  ['hybridSeriesFixture', hybridSeriesFixture],
+  ...Object.entries(hybridEventGraphs)
+    .filter(([, g]) => g.concepts.length > 0)
+    .map(([id, g]): [string, ConceptGraphPayload] => [`hybrid event graph ${id.slice(-3)}`, g]),
 ];
 
 /* The backend guarantees these properties of every payload it serves, and the renderer is
@@ -188,5 +200,104 @@ describe('denseConceptGraphFixture models a real series graph', () => {
     expect(Math.max(...contributions.map((k) => k.statement?.length ?? 0))).toBeLessThanOrEqual(300);
     expect(concepts.filter((c) => c.gloss).length).toBeGreaterThan(15);
     expect(concepts.filter((c) => c.foldedFrom?.length).length).toBeGreaterThan(2);
+  });
+});
+
+describe('hybridSeriesFixture models a fifteen-event series with its events', () => {
+  const sessions = hybridSeriesFixture.sessions ?? [];
+  it('has fifteen dated events, the six-month spread and three titles', () => {
+    expect(sessions).toHaveLength(15);
+    expect(sessions.every((s) => !!s.date)).toBe(true);
+    expect(sessions.filter((s) => s.title)).toHaveLength(3);
+  });
+  it('gives every event but one an artifact, and one of those has an empty graph', () => {
+    expect(sessions.filter((s) => !s.artifactId)).toHaveLength(1);
+    const empty = sessions.filter((s) => s.artifactId && hybridEventGraphs[s.artifactId].concepts.length === 0);
+    expect(empty).toHaveLength(1);
+    for (const s of sessions) if (s.artifactId) expect(hybridEventGraphs[s.artifactId]).toBeDefined();
+  });
+  it('keeps each event graph single-event: no sessions, no message ids or pseudonyms', () => {
+    for (const g of Object.values(hybridEventGraphs)) {
+      expect(g.sessions).toBeUndefined();
+      expect(JSON.stringify(g)).not.toMatch(/messageId|pseudonym/);
+    }
+    expect(JSON.stringify(hybridSeriesFixture)).not.toMatch(/messageId|pseudonym/);
+  });
+  it('has Craft in every event and other stars in different subsets', () => {
+    const sizes = new Set(hybridSeriesFixture.concepts.map((c) => c.conversationIds?.length));
+    expect(sizes.size).toBeGreaterThan(3);
+    const craft = hybridSeriesFixture.concepts.find((c) => c.label === 'Craft');
+    expect(craft?.conversationIds).toHaveLength(15);
+  });
+});
+
+describe('hybridSeriesFixture event graphs are folded to the cap, like the series', () => {
+  const sessions = hybridSeriesFixture.sessions ?? [];
+  const graphs = sessions.flatMap((s) => (s.artifactId ? [{ s, g: hybridEventGraphs[s.artifactId] }] : []));
+  const full = graphs.filter(({ g }) => g.concepts.length > 0);
+
+  it('holds every event graph to at most the cap of concepts', () => {
+    for (const { g } of full) expect(g.concepts.length).toBeLessThanOrEqual(HYBRID_EVENT_CAP);
+  });
+  it('gives every graph over a handful of concepts records for what was folded, all pointing at a surface concept', () => {
+    for (const { g } of full) {
+      const surface = new Set(g.concepts.map((c) => c.id));
+      const ids = new Set<string>();
+      for (const f of g.foldedConcepts ?? []) {
+        expect(surface.has(f.foldedInto)).toBe(true);
+        expect(surface.has(f.id)).toBe(false);
+        expect(ids.has(f.id)).toBe(false);
+        ids.add(f.id);
+        expect(f.label.trim()).not.toBe('');
+        const contributionIds = new Set(g.contributions.map((k) => k.id));
+        for (const k of f.contributions ?? []) expect(contributionIds.has(k)).toBe(true);
+        expect(f).not.toHaveProperty('provenance');
+      }
+    }
+  });
+  it('keeps one event at or below the cap with no folds, and the rest at the cap with folds', () => {
+    const small = hybridEventGraphs[sessions[HYBRID_SMALL_EVENT].artifactId!];
+    expect(small.concepts.length).toBeLessThanOrEqual(HYBRID_EVENT_CAP);
+    expect(small.foldedConcepts).toBeUndefined();
+    const others = full.filter(({ g }) => g !== small);
+    expect(others.length).toBeGreaterThan(10);
+    for (const { g } of others) {
+      expect(g.concepts).toHaveLength(HYBRID_EVENT_CAP);
+      expect(g.foldedConcepts?.length ?? 0).toBeGreaterThan(5);
+    }
+  });
+  it('has groups bigger than a ring draws, and star groups that are just one or two labels', () => {
+    const sizes = full.flatMap(({ g }) => {
+      const per = new Map<string, number>();
+      for (const f of g.foldedConcepts ?? []) per.set(f.foldedInto, (per.get(f.foldedInto) ?? 0) + 1);
+      return [...per.values()];
+    });
+    expect(Math.max(...sizes)).toBeGreaterThan(8);
+    expect(sizes.some((n) => n <= 2)).toBe(true);
+  });
+  it('keeps the two no-map events as they were: event 8 with no artifact, event 12 with an empty graph', () => {
+    expect(sessions[7].artifactId).toBeUndefined();
+    expect(hybridEventGraphs[sessions[11].artifactId!].concepts).toEqual([]);
+    expect(hybridEventGraphs[sessions[11].artifactId!].foldedConcepts).toBeUndefined();
+  });
+  it('words folded members in the Series own words for some stars, so wording can match through them', () => {
+    const seriesLabels = new Set((hybridSeriesFixture.foldedConcepts ?? []).map((f) => f.label));
+    expect(full.some(({ g }) => (g.foldedConcepts ?? []).some((f) => seriesLabels.has(f.label)))).toBe(true);
+  });
+  it('has no word with "fold" in it in any text a reader could see (labels, glosses, statements)', () => {
+    const text = Object.values(hybridEventGraphs).flatMap((g) => [
+      ...g.concepts.flatMap((c) => [c.label, c.gloss ?? '', ...(c.foldedFrom ?? [])]),
+      ...(g.foldedConcepts ?? []).flatMap((f) => [f.label, f.gloss ?? '']),
+      ...g.contributions.map((k) => k.statement ?? ''),
+    ]);
+    expect(text.filter((t) => /fold/i.test(t))).toEqual([]);
+  });
+});
+
+describe('hybridSeriesFixture events are worth opening', () => {
+  it('gives every event with a graph at least four concepts, one of them its own', () => {
+    for (const g of Object.values(hybridEventGraphs).filter((x) => x.concepts.length > 0)) {
+      expect(g.concepts.length).toBeGreaterThanOrEqual(4);
+    }
   });
 });

@@ -1,6 +1,6 @@
 jest.mock('../../hooks/useAnalytics', () => ({ useAnalytics: jest.fn() }));
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ArtifactPreviewPage from '../../pages/artifacts/preview';
 import {
   conceptGraphFixture,
@@ -12,10 +12,11 @@ import {
 /* next/dynamic defers the graph past this render, so it is resolved eagerly here — the point
    of these tests is that the page hands the fixtures to the renderer. */
 jest.mock('next/dynamic', () => (loader: () => Promise<any>, options: any) => {
-  const { ConceptGraphView } = jest.requireActual('../../components/artifacts/ConceptGraphView');
-  void loader;
   void options;
-  return ConceptGraphView;
+  if (String(loader).includes('SeriesHybridView')) {
+    return jest.requireActual('../../components/artifacts/SeriesHybridView').SeriesHybridView;
+  }
+  return jest.requireActual('../../components/artifacts/ConceptGraphView').ConceptGraphView;
 });
 
 describe('the artifact preview page', () => {
@@ -71,4 +72,16 @@ describe('the artifact preview page', () => {
     fireEvent.click(container.querySelector(`[data-concept-id="${folded!.id}"]`)!);
     expect(screen.getAllByText(text)).toHaveLength(1);
   });
+
+  it('shows the whole hybrid without a backend: fifteen events from fixtures, each opening its own graph', async () => {
+    render(<ArtifactPreviewPage />);
+
+    expect(screen.getByText('A series with its events')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+    const list = screen.getByRole('list', { name: 'Events' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(15);
+    await waitFor(() => expect(within(list).getAllByText('No map for this event yet')).toHaveLength(2));
+    fireEvent.click(within(within(list).getAllByRole('listitem')[0]).getByRole('button'));
+    expect(await screen.findByRole('button', { name: 'Back to events' })).toBeInTheDocument();
+  }, 30000);
 });

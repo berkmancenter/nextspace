@@ -1,15 +1,17 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactNode } from 'react';
 import { Box, useMediaQuery } from '@mui/material';
 import { ConceptGraphPayload } from '../../types.internal';
 import { trackArtifactEvent } from '../../utils/artifactAnalytics';
-import { SkyFilter, filterSky, layoutOrbit, layoutSky } from '../../utils/conceptSky';
+import { SearchHit, foldRing } from '../../utils/conceptFolds';
+import { FocusSet, SkyFilter, filterSky, layoutOrbit, layoutSky } from '../../utils/conceptSky';
 import { GraphFeedback } from './GraphFeedback';
 import { SkyCanvas, VIEW_PAD } from './sky/SkyCanvas';
 import { SkyControls } from './sky/SkyControls';
 import { SkyLegend } from './sky/SkyLegend';
 import { SkyList } from './sky/SkyList';
-import { SkyPanel, SkyView } from './sky/SkyPanel';
+import { PanelLinks, SkyPanel, SkyView } from './sky/SkyPanel';
+import { chipSx } from './sky/styles';
 import SkyStyle from './sky/SkyStyle';
 import SkyViewStyle from './sky/SkyViewStyle';
 import { analyticsName, buildScene, nodeKind } from './sky/scene';
@@ -29,6 +31,14 @@ interface ConceptGraphViewProps {
   height?: number;
   /** What the artifact is: its title, version and history. In the one-screen layout it heads the reading column rather than the page. */
   header?: ReactNode;
+  /** A concept to start with selected, e.g. when arriving from a link to it. Ignored if the graph has no such concept. */
+  initialSelectedId?: string;
+  /** With `initialSelectedId`: the "also encompasses" member whose subview opens first. */
+  initialFoldedId?: string;
+  /** Concepts to keep lit while nothing is selected, so a reader arriving from a link sees where to look. */
+  highlightIds?: ReadonlySet<string>;
+  /** Links the reading panel offers to other views of the same series. */
+  panelLinks?: PanelLinks;
 }
 
 /** Below this width the sky's labels get too small to read, so the list is the default. */
@@ -59,7 +69,15 @@ const SKY_RATIO = skyGeometry.viewBox.width / (skyGeometry.viewBox.height + 2 * 
  * Nothing that identifies a speaker (a pseudonym, a message id) is read or drawn anywhere in
  * the sky: these graphs come out of Chatham House Rule events. See {@link buildScene}.
  */
-export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGraphViewProps) => {
+export const ConceptGraphView = ({
+  payload,
+  header,
+  conversationId,
+  initialSelectedId,
+  initialFoldedId,
+  highlightIds,
+  panelLinks,
+}: ConceptGraphViewProps) => {
   const track = useCallback(
     (action: string, name: string, value?: number) => trackArtifactEvent(conversationId, 'graph', action, name, value),
     [conversationId],
@@ -72,14 +90,27 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const [layout, setLayout] = useState<'sky' | 'orbit'>('sky');
   const [list, setList] = useState(narrow);
   const [filterRaw, setFilter] = useState<SkyFilter>('all');
-  const [selectedRaw, setSelected] = useState<string | null>(null);
+  const [selectedRaw, setSelected] = useState<string | null>(() =>
+    initialSelectedId && nodeKind(scene, initialSelectedId) === 'concept' ? initialSelectedId : null,
+  );
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [orbitCenter, setOrbitCenter] = useState<string | null>(null);
+  const [orbitCenter, setOrbitCenter] = useState<string | null>(() =>
+    initialSelectedId && nodeKind(scene, initialSelectedId) === 'concept' ? initialSelectedId : null,
+  );
+  // Folded detail: the member whose subview is open, and the star whose children are laid out round it.
+  const [foldedRaw, setFoldedId] = useState<string | null>(() =>
+    initialFoldedId && scene.foldedConcepts.get(initialFoldedId)?.foldedInto === initialSelectedId ? initialFoldedId : null,
+  );
+  const [expandedRaw, setExpandedFor] = useState<string | null>(null);
 
   // A revised payload can drop what was selected or filtered by; fall back rather than point at nothing.
   const selectedId = nodeKind(scene, selectedRaw) ? selectedRaw : null;
   const filter: SkyFilter = filterRaw !== 'all' && filterRaw >= scene.sessionCount ? 'all' : filterRaw;
   const view: SkyView = list ? 'list' : layout;
+  // Both only mean something while their star is the selection: anything else that changes it ends them.
+  const folded = foldedRaw ? (scene.foldedConcepts.get(foldedRaw) ?? null) : null;
+  const openFolded = folded && folded.foldedInto === selectedId ? folded : null;
+  const expandedId = expandedRaw && expandedRaw === selectedId && scene.folds.has(expandedRaw) ? expandedRaw : null;
 
   const skyPositions = useMemo(() => layoutSky(scene.model), [scene.model]);
   const orbitPositions = useMemo(() => layoutOrbit(scene.model, orbitCenter).positions, [scene.model, orbitCenter]);
@@ -92,6 +123,8 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const select = useCallback(
     (id: string | null) => {
       setSelected(id);
+      setFoldedId(null);
+      setExpandedFor((was) => (was === id ? was : null));
       if (id && nodeKind(scene, id) === 'concept') setOrbitCenter(id);
       // The kind, plus the backend's opaque analyticsId for a concept or prompt. Never the node id: it is a
       // slug of discussion text, and a contribution id would point at one person's account.
@@ -103,6 +136,8 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const deselect = useCallback(
     (method: 'toggle' | 'panel' | 'escape' | 'empty_sky') => {
       setSelected(null);
+      setFoldedId(null);
+      setExpandedFor(null);
       track('deselect', method);
     },
     [track],
@@ -112,6 +147,30 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
     (id: string) => (selectedId === id ? deselect('toggle') : select(id)),
     [selectedId, select, deselect],
   );
+
+  // A folded member opens as a subview of the concept it was folded into, which is what gets selected.
+  const openFoldedMember = useCallback(
+    (id: string, expand = false) => {
+      const record = scene.foldedConcepts.get(id);
+      if (!record) return;
+      setSelected(record.foldedInto);
+      setOrbitCenter(record.foldedInto);
+      setFoldedId(id);
+      setExpandedFor(expand ? record.foldedInto : null);
+      track('select', 'folded_concept');
+    },
+    [scene, track],
+  );
+  const pickSearchHit = (hit: SearchHit) => {
+    track('search', hit.foldedId ? 'folded_concept' : 'concept');
+    if (hit.foldedId) openFoldedMember(hit.foldedId, !list);
+    else select(hit.conceptId);
+  };
+  const toggleExpand = () => {
+    if (!selectedId) return;
+    track('expand', expandedId ? 'hide' : 'show');
+    setExpandedFor(expandedId ? null : selectedId);
+  };
 
   const changeView = (next: SkyView) => {
     track('view', next);
@@ -136,7 +195,52 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
     setFilter(next);
   };
 
-  const controls = <SkyControls scene={scene} view={view} filter={filter} onView={changeView} onFilter={changeFilter} />;
+  const controls = (
+    <SkyControls
+      scene={scene}
+      view={view}
+      filter={filter}
+      onView={changeView}
+      onFilter={changeFilter}
+      onSearchPick={pickSearchHit}
+    />
+  );
+  // What the sky keeps lit instead of the selection's constellation: just an open member's statements, or just
+  // the expanded star and what touches it. Null otherwise, and the usual selection rules apply.
+  const emphasis = useMemo<FocusSet | null>(() => {
+    if (openFolded) {
+      const contributions = new Set((openFolded.contributions ?? []).filter((k) => scene.contributions.has(k)));
+      const concepts = new Set([openFolded.foldedInto]);
+      for (const k of contributions) for (const c of scene.model.contributionConcepts.get(k) ?? []) concepts.add(c);
+      return { ids: new Set([...concepts, ...contributions]), concepts, contributions };
+    }
+    if (expandedId) {
+      const contributions = new Set(scene.model.contributionsOf.get(expandedId) ?? []);
+      return { ids: new Set([expandedId, ...contributions]), concepts: new Set([expandedId]), contributions };
+    }
+    if (highlightIds && !selectedId) {
+      const concepts = new Set([...highlightIds].filter((id) => scene.concepts.has(id)));
+      if (concepts.size === 0) return null;
+      const contributions = new Set([...concepts].flatMap((id) => scene.model.contributionsOf.get(id) ?? []));
+      return { ids: new Set([...concepts, ...contributions]), concepts, contributions };
+    }
+    return null;
+  }, [openFolded, expandedId, highlightIds, selectedId, scene]);
+  const expansion = useMemo(() => {
+    const at = expandedId ? positions.get(expandedId) : undefined;
+    if (!expandedId || !at) return null;
+    const ring = foldRing(at, expandedId, scene.folds.get(expandedId) ?? []);
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    return {
+      ...ring,
+      placed: ring.placed.map((c) => ({
+        ...c,
+        position: { x: clamp(c.position.x, 24, 976), y: clamp(c.position.y, 14, 666) },
+      })),
+      survivorId: expandedId,
+      survivorLabel: scene.concepts.get(expandedId)?.label ?? '',
+    };
+  }, [expandedId, positions, scene]);
   const canvas = (
     <SkyCanvas
       scene={scene}
@@ -149,9 +253,23 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
       onHover={setHoverId}
       onDwell={dwell}
       onToggle={toggle}
+      emphasis={emphasis}
+      expansion={expansion}
+      foldedId={openFolded?.id ?? null}
+      onOpenFolded={(id) => openFoldedMember(id, true)}
     />
   );
-  const listView = <SkyList scene={scene} filter={filter} selectedId={selectedId} onSelect={select} />;
+  const listView = (
+    <SkyList
+      scene={scene}
+      filter={filter}
+      selectedId={selectedId}
+      onSelect={select}
+      onOpenFolded={(id) => openFoldedMember(id)}
+      foldedId={openFolded?.id ?? null}
+      narrow={narrow}
+    />
+  );
   const panel = (
     <SkyPanel
       scene={scene}
@@ -161,6 +279,14 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
       onSelect={select}
       onClear={() => deselect('panel')}
       onToggleOrbit={toggleOrbit}
+      sessionFilter={filter}
+      folded={openFolded}
+      onOpenFolded={(id) => openFoldedMember(id, !!expandedId)}
+      onBackFromFolded={() => setFoldedId(null)}
+      expanded={!!expandedId}
+      canExpand={view !== 'list'}
+      onToggleExpand={toggleExpand}
+      links={panelLinks}
       fill={fit}
     />
   );
@@ -173,6 +299,41 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape' && selectedId) deselect('escape');
   };
+  // Escape from anywhere else on the page (focus on the body, say, after a click on a chip that then swapped
+  // away) still clears the selection and any open folded member. Keys inside the card are handled by onKeyDown
+  // above, so they are skipped here; text fields, selects and open dialogs keep their own Escape.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const target = e.target as Element | null;
+      if (target && rootRef.current?.contains(target)) return;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="listbox"]')) return;
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+      deselect('escape');
+    };
+    window.addEventListener('keydown', onWindowKey);
+    return () => window.removeEventListener('keydown', onWindowKey);
+  }, [selectedId, deselect]);
+  // The sky draws its labels at a size that suits a wide card; on a phone they shrink past reading.
+  const narrowHint =
+    narrow && view !== 'list' ? (
+      <Box
+        role="note"
+        sx={{ fontSize: 13, color: cgVar('textSecondary'), display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
+      >
+        Labels are small at this width.
+        <Box
+          component="button"
+          type="button"
+          onClick={() => changeView('list')}
+          sx={{ ...chipSx, minHeight: skyShape.targetMin }}
+        >
+          Switch to the list
+        </Box>
+      </Box>
+    ) : null;
   // A click on empty sky, or on the card around it, puts the graph back as it was: nothing selected, nothing
   // dimmed. Anything you can act on, the reading panel you may be reading, and the dialogs opened from here
   // (which bubble through React even though they render elsewhere) are left alone.
@@ -192,7 +353,7 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   // the feedback row stacked in a column beside it, so nothing is below the fold.
   if (fit) {
     return (
-      <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Box ref={rootRef} sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
         <SkyStyle />
         <SkyViewStyle />
         <Box
@@ -251,7 +412,7 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
   }
 
   return (
-    <Box>
+    <Box ref={rootRef}>
       <SkyStyle />
       <SkyViewStyle />
       {header && <Box sx={{ mb: 1.5 }}>{header}</Box>}
@@ -268,6 +429,7 @@ export const ConceptGraphView = ({ payload, header, conversationId }: ConceptGra
               listView
             ) : (
               <>
+                {narrowHint}
                 <Box sx={frameSx}>{canvas}</Box>
                 <SkyLegend scene={scene} />
               </>

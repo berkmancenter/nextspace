@@ -23,6 +23,7 @@ import {
 import {
   conceptGraphFixture,
   emptyConceptGraphFixture,
+  foldedConceptGraphFixture,
   minimalConceptGraphFixture,
   seriesConceptGraphFixture,
 } from '../../content/conceptGraphFixture';
@@ -458,5 +459,28 @@ describe('listEntries', () => {
     expect(s3.map((e) => e.id).sort()).toEqual(
       ['s-c-assistant'.replace('assistant', 'blame'), 's-c-disappointment', 's-c-trust'].sort(),
     );
+  });
+});
+
+describe('folded concepts leave the sky alone', () => {
+  // Folded records are a sidecar: the surface graph, its layout and its lists must not know they exist.
+  const bare = { ...foldedConceptGraphFixture, foldedConcepts: undefined };
+
+  it('lays the sky out identically with and without foldedConcepts', () => {
+    const a = layoutSky(buildSkyModel(foldedConceptGraphFixture));
+    const b = layoutSky(buildSkyModel(bare));
+    expect([...a]).toEqual([...b]);
+  });
+
+  it('adds no star to the model or the list, and keeps the surface degrees', () => {
+    const model = buildSkyModel(foldedConceptGraphFixture);
+    expect(model.conceptIds).toEqual(bare.concepts.map((c) => c.id));
+    expect(listEntries(model).map((e) => e.id)).toEqual(listEntries(buildSkyModel(bare)).map((e) => e.id));
+    expect(model.degree).toEqual(buildSkyModel(bare).degree);
+  });
+
+  it('never gives a folded id a focus set of its own', () => {
+    const model = buildSkyModel(foldedConceptGraphFixture);
+    expect(focusSet(model, 'f-reliability')?.concepts.size).toBe(0);
   });
 });

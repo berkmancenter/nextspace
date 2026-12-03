@@ -1,12 +1,37 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import { Box } from '@mui/material';
-import { contributionShape, isDashedContribution, promptLedTo, SkyFilterState } from '../../../utils/conceptSky';
-import { SkyScene, conceptLabel, nodeKind, relationPhrase, sessionName, sessionOfNode } from './scene';
-import { QuoteLineMark, StatementDiamondMark, SummaryDiamondMark, SummaryLineMark } from './SkyMarks';
+import { GraphFoldedConcept } from '../../../types.internal';
+import { plainFoldedLabels } from '../../../utils/conceptFolds';
+import { contributionShape, isDashedContribution, promptLedTo, SkyFilter, SkyFilterState } from '../../../utils/conceptSky';
+import { SkyScene, conceptLabel, nodeKind, relationPhrase, sessionName, sessionOfNode, sessionSummary } from './scene';
+import { QuoteLineMark, SessionBadge, StatementDiamondMark, SummaryDiamondMark, SummaryLineMark } from './SkyMarks';
 import { chipSx, eyebrowSx, linkButtonSx, mutedEyebrowSx, noteSx, serifRelationSx } from './styles';
 import { cgVar, skyShape } from './tokens';
 
 export type SkyView = 'sky' | 'orbit' | 'list';
+
+/** One entry of a group of links the panel is given to show: a link when it can be followed, plain text when not. */
+export interface PanelLink {
+  key: string;
+  label: string;
+  /** What a link is followed to; also makes it a real anchor, so it can be copied or opened in a new tab. */
+  href?: string;
+  /** Without this the entry is plain text, e.g. an event that has no graph to open. */
+  onClick?: () => void;
+  /** A short aside after the label ("no map yet"). */
+  note?: string;
+}
+export interface PanelLinkGroup {
+  heading: string;
+  /** A line under the links, e.g. that they were matched by wording and may be incomplete. */
+  note?: string;
+  links: PanelLink[];
+}
+/** Links to other views of the same series, which the panel shows for a selected concept or an open member. */
+export interface PanelLinks {
+  forConcept?: (conceptId: string) => PanelLinkGroup | null;
+  forMember?: (memberId: string) => PanelLinkGroup | null;
+}
 
 interface SkyPanelProps {
   scene: SkyScene;
@@ -18,6 +43,20 @@ interface SkyPanelProps {
   onClear: () => void;
   /** Enter Orbit around the selected concept, or leave it. */
   onToggleOrbit: () => void;
+  /** The session the sky is filtered to, so a chip can say which folded members came up in it. */
+  sessionFilter?: SkyFilter;
+  /** The folded member whose subview is open, if any. It belongs to the selected concept. */
+  folded?: GraphFoldedConcept | null;
+  onOpenFolded?: (id: string) => void;
+  /** Leave the subview for the concept it was folded into. */
+  onBackFromFolded?: () => void;
+  /** Whether the selected star's folded children are laid out around it, and the control for it. */
+  expanded?: boolean;
+  /** False in the list, which nests its folded children already. */
+  canExpand?: boolean;
+  onToggleExpand?: () => void;
+  /** Links out to other views (the series' events, or a series theme), when this graph is part of a hybrid. */
+  links?: PanelLinks;
   /** Take the rest of the height of a column that is exactly one window tall, and scroll inside it. */
   fill?: boolean;
 }
@@ -60,8 +99,46 @@ function ContributionMark({ conceptCount, dashed }: { conceptCount: number; dash
  * nothing is selected. Wording is shown exactly as the payload carries it. Who said it is never
  * shown: see {@link SkyScene} for why only the session is safe.
  */
-export function SkyPanel({ scene, selectedId, filter, view, onSelect, onClear, onToggleOrbit, fill }: SkyPanelProps) {
+export function SkyPanel({
+  scene,
+  selectedId,
+  filter,
+  view,
+  onSelect,
+  onClear,
+  onToggleOrbit,
+  fill,
+  sessionFilter = 'all',
+  folded = null,
+  onOpenFolded,
+  onBackFromFolded,
+  links,
+  expanded = false,
+  canExpand = false,
+  onToggleExpand,
+}: SkyPanelProps) {
   const kind = nodeKind(scene, selectedId);
+  // Opening or leaving a folded member swaps the panel's contents under the reader's focus (the chip they
+  // pressed is gone), so keep focus on the panel: Escape and Tab then carry on from where they are.
+  const panelRef = useRef<HTMLElement>(null);
+  const foldedKey = folded?.id ?? null;
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    if (document.activeElement === document.body || panelRef.current?.contains(document.activeElement)) {
+      panelRef.current?.focus({ preventScroll: true });
+    }
+  }, [foldedKey]);
+  // The panel is one scroller reused for every selection, so a new star would otherwise open part way down
+  // whatever was read last. Back from a chip is a new view too.
+  const selectionKey = selectedId ?? '';
+  useEffect(() => {
+    panelRef.current?.scrollTo?.({ top: 0 });
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [selectionKey, foldedKey]);
   const chip = (id: string) => (
     <Box component="button" type="button" key={id} sx={chipSx} onClick={() => onSelect(id)}>
       {conceptLabel(scene, id)}
@@ -104,11 +181,24 @@ export function SkyPanel({ scene, selectedId, filter, view, onSelect, onClear, o
 
   let body: ReactNode;
 
-  if (kind === 'concept') {
+  if (kind === 'concept' && folded && folded.foldedInto === selectedId) {
+    body = (
+      <FoldedSubview
+        scene={scene}
+        folded={folded}
+        survivorLabel={conceptLabel(scene, folded.foldedInto)}
+        linkGroup={links?.forMember?.(folded.id)}
+        onBack={() => onBackFromFolded?.()}
+        closeButton={closeButton}
+      />
+    );
+  } else if (kind === 'concept') {
     const concept = scene.concepts.get(selectedId!)!;
     const touching = (scene.model.contributionsOf.get(concept.id) ?? []).filter(
       (k) => filter.contributions.get(k)?.inFilter !== false,
     );
+    const records = scene.folds.get(concept.id) ?? [];
+    const plain = plainFoldedLabels(concept, records);
     body = (
       <>
         <Box sx={eyebrowSx}>Concept · joins {scene.model.degree.get(concept.id) ?? 0}</Box>
@@ -120,11 +210,45 @@ export function SkyPanel({ scene, selectedId, filter, view, onSelect, onClear, o
             {concept.gloss}
           </Box>
         )}
-        {concept.foldedFrom && concept.foldedFrom.length > 0 && (
+        {records.length === 0 && concept.foldedFrom && concept.foldedFrom.length > 0 && (
           <Box component="p" sx={{ m: 0, mt: -1, fontSize: 13, fontStyle: 'italic', color: cgVar('textSecondary') }}>
             Also encompasses {concept.foldedFrom.join(', ')}
           </Box>
         )}
+        {records.length > 0 && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+            <Box sx={mutedEyebrowSx}>Also encompasses</Box>
+            <Chips>
+              {records.map((r) => {
+                const inSession =
+                  sessionFilter !== 'all' &&
+                  (r.conversationIds ?? []).some((cid) => scene.sessionIndex.get(cid) === sessionFilter);
+                return (
+                  <Box
+                    component="button"
+                    type="button"
+                    key={r.id}
+                    sx={chipSx}
+                    data-in-session={inSession || undefined}
+                    aria-label={
+                      inSession ? `${r.label}, came up in ${scene.sessionLabels[sessionFilter as number]}` : undefined
+                    }
+                    onClick={() => onOpenFolded?.(r.id)}
+                  >
+                    {inSession && <span aria-hidden="true">● </span>}
+                    {r.label}
+                  </Box>
+                );
+              })}
+              {plain.map((label) => (
+                <Box component="span" key={label} sx={{ ...plainChipSx }}>
+                  {label}
+                </Box>
+              ))}
+            </Chips>
+          </Box>
+        )}
+        <LinkGroupView group={links?.forConcept?.(concept.id)} />
         {concept.origin && scene.prompts.has(concept.origin) && (
           <Section>
             <Box sx={mutedEyebrowSx}>Origin prompt</Box>
@@ -156,10 +280,26 @@ export function SkyPanel({ scene, selectedId, filter, view, onSelect, onClear, o
             </Section>
           );
         })}
-        <Box sx={{ display: 'flex', gap: 1, mt: 'auto', pt: 1 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 'auto', pt: 1 }}>
           <Box component="button" type="button" sx={primaryButtonSx} onClick={onToggleOrbit}>
             {view === 'orbit' ? 'Back to the sky' : 'Center the sky here'}
           </Box>
+          {canExpand && records.length > 0 && (
+            <Box
+              component="button"
+              type="button"
+              aria-pressed={expanded}
+              sx={{
+                ...primaryButtonSx,
+                bgcolor: 'transparent',
+                color: cgVar('textPrimary'),
+                border: `1px solid ${cgVar('borderStrong')}`,
+              }}
+              onClick={onToggleExpand}
+            >
+              {expanded ? 'Hide inside' : 'Show inside'}
+            </Box>
+          )}
           {closeButton('Close concept')}
         </Box>
       </>
@@ -301,6 +441,7 @@ export function SkyPanel({ scene, selectedId, filter, view, onSelect, onClear, o
   return (
     <Box
       component="aside"
+      ref={panelRef}
       aria-label="Reading panel"
       aria-live="polite"
       // Focusable so a keyboard reader can scroll it: a hub concept can touch dozens of contributions.
@@ -351,3 +492,168 @@ const primaryButtonSx = {
   font: '600 14px var(--cg-font-sans)',
   cursor: 'pointer',
 };
+
+const plainChipSx = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: 36,
+  px: 1.5,
+  fontSize: 13,
+  fontStyle: 'italic',
+  color: cgVar('textSecondary'),
+};
+
+/** One numbered badge per session a folded member came up in, in that session's colour. Sessions only, never people. */
+function SessionDots({ scene, conversationIds }: { scene: SkyScene; conversationIds: string[] }) {
+  const sessions = [...new Set(conversationIds.map((id) => scene.sessionIndex.get(id)))]
+    .filter((i): i is number => i !== undefined)
+    .sort((a, b) => a - b);
+  if (sessions.length === 0) return null;
+  return (
+    <Box
+      role="img"
+      aria-label={`Came up in ${sessionSummary(sessions)}`}
+      sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}
+    >
+      {sessions.map((i) => (
+        <Box key={i} component="span" title={sessionName(i)} sx={{ display: 'inline-flex' }}>
+          <SessionBadge index={i} size={18} />
+        </Box>
+      ))}
+      <Box component="span" sx={{ ml: 0.5, fontSize: 12, color: cgVar('textSecondary') }}>
+        {sessionSummary(sessions)}
+      </Box>
+    </Box>
+  );
+}
+
+/**
+ * A folded member read on its own: "X, part of Y", its gloss, the sessions it came up in and the
+ * statements that were about it. The same statements stay on the survivor's panel too. Nothing here can name
+ * a speaker: a folded record carries only labels, sessions and contribution ids.
+ */
+function FoldedSubview({
+  scene,
+  folded,
+  survivorLabel,
+  linkGroup,
+  onBack,
+  closeButton,
+}: {
+  scene: SkyScene;
+  folded: GraphFoldedConcept;
+  survivorLabel: string;
+  linkGroup?: PanelLinkGroup | null;
+  onBack: () => void;
+  closeButton: (label: string) => ReactNode;
+}) {
+  const statements = (folded.contributions ?? []).filter((id) => scene.contributions.has(id));
+  return (
+    <>
+      <Box sx={eyebrowSx}>Grouped concept</Box>
+      <Box component="h2" sx={titleSx}>
+        {folded.label}, part of {survivorLabel}
+      </Box>
+      {folded.gloss && (
+        <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: 1.55, color: cgVar('textBody') }}>
+          {folded.gloss}
+        </Box>
+      )}
+      <SessionDots scene={scene} conversationIds={folded.conversationIds ?? []} />
+      <LinkGroupView group={linkGroup} />
+      <Section>
+        <Box sx={mutedEyebrowSx}>
+          {statements.length === 0
+            ? 'Statements'
+            : `${statements.length} ${statements.length === 1 ? 'statement' : 'statements'} about it`}
+        </Box>
+        {statements.length === 0 && (
+          <Box component="p" sx={noteSx}>
+            Nothing was quoted for this one on its own. It came up as part of the conversation about {survivorLabel}, so read{' '}
+            {survivorLabel} for the surrounding statements.
+          </Box>
+        )}
+        {statements.map((kid) => {
+          const k = scene.contributions.get(kid)!;
+          const dashed = isDashedContribution(k);
+          return (
+            <Box key={kid} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                <ContributionMark conceptCount={(scene.model.contributionConcepts.get(kid) ?? []).length} dashed={dashed} />
+                <Box sx={serifRelationSx}>{relationPhrase(k.kind)}</Box>
+              </Box>
+              {dashed ? (
+                <Box component="p" sx={noteSx}>
+                  {SUMMARY_ONLY_NOTE}
+                </Box>
+              ) : (
+                <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: 1.55, color: cgVar('textBody') }}>
+                  {k.statement}
+                </Box>
+              )}
+            </Box>
+          );
+        })}
+      </Section>
+      <Box sx={{ display: 'flex', gap: 1, mt: 'auto', pt: 1 }}>
+        <Box component="button" type="button" sx={primaryButtonSx} onClick={onBack}>
+          Back to {survivorLabel}
+        </Box>
+        {closeButton('Close concept')}
+      </Box>
+    </>
+  );
+}
+
+/** A group of links to other views, as chips: real anchors when they have an address, so they can be shared. */
+function LinkGroupView({ group }: { group?: PanelLinkGroup | null }) {
+  if (!group || group.links.length === 0) return null;
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }} data-panel-links>
+      <Box sx={mutedEyebrowSx}>{group.heading}</Box>
+      <Chips>
+        {group.links.map((l) => {
+          const text = (
+            <>
+              {l.label}
+              {l.note && <Box component="span" sx={{ opacity: 0.7 }}>{` \u00b7 ${l.note}`}</Box>}
+            </>
+          );
+          if (!l.onClick) {
+            return (
+              <Box component="span" key={l.key} sx={{ ...plainChipSx }}>
+                {text}
+              </Box>
+            );
+          }
+          const go = l.onClick;
+          return l.href ? (
+            <Box
+              component="a"
+              key={l.key}
+              href={l.href}
+              sx={{ ...chipSx, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
+              onClick={(e: React.MouseEvent) => {
+                // A plain click stays in the page; a modified one (new tab, copy) keeps the address.
+                if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                go();
+              }}
+            >
+              {text}
+            </Box>
+          ) : (
+            <Box component="button" type="button" key={l.key} sx={chipSx} onClick={go}>
+              {text}
+            </Box>
+          );
+        })}
+      </Chips>
+      {group.note && (
+        <Box component="p" sx={{ ...noteSx, m: 0 }}>
+          {group.note}
+        </Box>
+      )}
+    </Box>
+  );
+}

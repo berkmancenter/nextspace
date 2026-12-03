@@ -74,7 +74,7 @@ describe('ConceptGraphView', () => {
     const issuer = star('Issuer');
     expect(issuer).toHaveAttribute('tabindex', '0');
     expect(issuer).toHaveAccessibleName('Issuer, concept, 2 connections');
-    expect(star('Holder')).toHaveAccessibleName('Holder, concept, 2 connections');
+    expect(star('Holder')).toHaveAccessibleName('Holder, concept, 2 connections, also encompasses 1');
   });
 
   it('draws a two-concept contribution as a line and a three-concept one as a diamond, both buttons', () => {
@@ -297,7 +297,8 @@ describe('ConceptGraphView', () => {
         within(key)
           .getAllByRole('listitem')
           .map((li) => li.textContent),
-      ).toEqual(['Ring colour is the session', 'Session 1', 'Session 2', 'Session 3']);
+      ).toEqual(['1Session 1', '2Session 2', '3Session 3']);
+      expect(screen.getByText('Ring colour and number are the session')).toBeInTheDocument();
       const legend = screen.getByRole('list', { name: 'Legend' });
       for (const text of [
         /Concept star/,
@@ -314,7 +315,7 @@ describe('ConceptGraphView', () => {
     it('keeps going past eight sessions, reusing the colours in order', () => {
       const { container } = render(<ConceptGraphView payload={longSeriesConceptGraphFixture} />);
 
-      expect(within(screen.getByRole('list', { name: 'Session colours' })).getAllByRole('listitem')).toHaveLength(10);
+      expect(within(screen.getByRole('list', { name: 'Session colours' })).getAllByRole('listitem')).toHaveLength(9);
       expect((screen.getByRole('combobox', { name: /show/i }) as HTMLSelectElement).options).toHaveLength(10);
       // The ninth session's star wraps to the first colour.
       expect(starGroup(container, 'l-c8').querySelector('[stroke="var(--cg-session-1)"]')).toBeInTheDocument();
@@ -330,7 +331,7 @@ describe('ConceptGraphView', () => {
       expect(container.querySelectorAll('[data-concept-id]')).toHaveLength(47);
       expect(container.querySelectorAll('[data-concept-id] path')).toHaveLength(0);
       expect(container.querySelectorAll('[data-concept-id] circle[stroke^="var(--cg-session"]')).toHaveLength(0);
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /show/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('list', { name: 'Session colours' })).not.toBeInTheDocument();
       expect(within(screen.getByRole('list', { name: 'Legend' })).queryByText('Origin prompt')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Origin prompt/ })).not.toBeInTheDocument();
@@ -338,7 +339,7 @@ describe('ConceptGraphView', () => {
 
     it('hides the filter on a graph from a single session too', () => {
       render(<ConceptGraphView payload={conceptGraphFixture} />);
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /show/i })).not.toBeInTheDocument();
     });
 
     it('draws the dense fixture’s lines and diamonds, including summary-only ones as dashed', () => {
@@ -417,7 +418,7 @@ describe('ConceptGraphView', () => {
       ]);
       expect(items[2]).toHaveTextContent('3 connections');
       expect(items[2]).toHaveTextContent(/Connects to/);
-      expect(items[2]).toHaveTextContent('Session 1, Session 2, Session 3');
+      expect(items[2]).toHaveTextContent('Sessions 1\u20133');
       for (const prompt of seriesConceptGraphFixture.originPrompts) {
         expect(screen.getByRole('button', { name: prompt.text })).toBeInTheDocument();
       }

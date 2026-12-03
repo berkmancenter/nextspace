@@ -1,5 +1,5 @@
 import React from 'react';
-import { cgVar, skyGeometry as G, haloOpacity } from './tokens';
+import { cgVar, sessionVar, skyGeometry as G, haloOpacity } from './tokens';
 
 /**
  * Small SVG marks for legends and panels. Colours come from `--cg-*` tokens, so render them
@@ -130,5 +130,36 @@ export function PromptPillMark({
         strokeWidth="1.5"
       />
     </svg>
+  );
+}
+
+/**
+ * A session's mark: its number inside its colour, so the colour is never the only cue (past the eighth session
+ * the palette repeats and only the number tells two apart). `ring` outlines it like the arcs on a star.
+ */
+export function SessionBadge({ index, size = 18, ring = false }: { index: number; size?: number; ring?: boolean }) {
+  const colour = sessionVar(index);
+  return (
+    <span
+      aria-hidden="true"
+      data-session-badge={index + 1}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        boxSizing: 'border-box',
+        flex: 'none',
+        minWidth: size,
+        height: size,
+        padding: index + 1 > 9 ? '0 4px' : 0,
+        borderRadius: size,
+        border: `2px solid ${colour}`,
+        background: ring ? 'transparent' : colour,
+        color: ring ? cgVar('textPrimary') : cgVar('surfaceSky'),
+        font: `600 ${Math.round(size * 0.55)}px/1 var(--cg-font-mono)`,
+      }}
+    >
+      {index + 1}
+    </span>
   );
 }

@@ -394,6 +394,24 @@ export interface GraphSession {
   title?: string;
   /* ISO date. */
   date?: string;
+  /* The event's own concept graph (a conversation-scoped artifact), readable with the series passcode.
+     Absent when the event has no graph, or the series version predates the field. */
+  artifactId?: string;
+}
+/* A concept folded into a surface concept to keep the sky at its size cap, kept as its own record so a
+   reader can still open it. Optional and ahead of the generated spec like `foldedFrom`: v1-v6 graphs carry
+   only the `foldedFrom` labels, and those stay plain text. `foldedInto` always names a surface concept
+   (the tree is flat). `conversationIds` are sessions, safe to draw; `contributions` are ids of surface
+   contributions. There is deliberately no `provenance`: nothing here may identify a speaker. */
+export interface GraphFoldedConcept {
+  id: string;
+  label: string;
+  foldedInto: string;
+  gloss?: string;
+  conversationIds?: string[];
+  contributions?: string[];
+  /* Folded by the deterministic fallback to fit the cap, not because the model judged it close. */
+  forced?: boolean;
 }
 export type GraphContribution = Schemas['GraphContribution'];
 /* `analyticsId` is ahead of the generated spec, same as on GraphConcept above. */
@@ -408,6 +426,8 @@ export type ConceptGraphPayload = Omit<Required<Schemas['ConceptGraphPayload']>,
   /* Series graphs only, and ahead of the generated spec like `foldedFrom`: the sessions in event
      order, so numbering follows the calendar rather than which node happened to appear first. */
   sessions?: GraphSession[];
+  /* Every concept folded into a surface concept (see GraphFoldedConcept). Absent on v1-v6 graphs. */
+  foldedConcepts?: GraphFoldedConcept[];
 };
 
 /* The spec types a document payload as an open object; this is the shape it holds. */

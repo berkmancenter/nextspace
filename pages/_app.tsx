@@ -23,6 +23,7 @@ const SESSION_BLOCKLIST = [
   '/signup', // Signup page
   '/logout',
   '/forgot-password',
+  '/artifacts/preview', // Fixture page: draws sample graphs and makes no requests
 ];
 
 /**
