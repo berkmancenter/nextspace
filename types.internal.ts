@@ -418,10 +418,14 @@ export type GraphContribution = Schemas['GraphContribution'];
 export type GraphOriginPrompt = Schemas['GraphOriginPrompt'] & { analyticsId?: string };
 
 /* The backend defaults every array to [], so a payload never lacks one. `concepts` is
-   narrowed to the extended GraphConcept above (foldedFrom), same reason as there. `sessions` is
-   omitted too: once the generated spec carries it, `Required` would make it mandatory, and an
-   intersection with an optional `sessions` can't loosen that back. */
-export type ConceptGraphPayload = Omit<Required<Schemas['ConceptGraphPayload']>, 'concepts' | 'sessions'> & {
+   narrowed to the extended GraphConcept above (foldedFrom), same reason as there. `sessions` and
+   `foldedConcepts` are omitted too: once the generated spec carries a field, `Required` makes it
+   mandatory, and an intersection with an optional redefinition can't loosen that back - it has to
+   be Omit'd out of the Required<> side first. */
+export type ConceptGraphPayload = Omit<
+  Required<Schemas['ConceptGraphPayload']>,
+  'concepts' | 'sessions' | 'foldedConcepts'
+> & {
   concepts: GraphConcept[];
   /* Series graphs only, and ahead of the generated spec like `foldedFrom`: the sessions in event
      order, so numbering follows the calendar rather than which node happened to appear first. */

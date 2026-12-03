@@ -299,7 +299,7 @@
     "/artifacts/generate": {
       "post": {
         "summary": "Build or refine a concept graph",
-        "description": "With a `conversationId`, reads that event's transcript and group chat and writes a ConceptGraphArtifact for it. With a `topicId`, folds every conversation in the series into one topic-scoped graph — which is also how a series predating this feature gets backfilled.\nBoth run automatically when a conversation with the Concept Cartographer agent stops: the event gets its own graph, and the topic's graph is refined with it. A series unfolds over time, so the topic graph accumulates a version per event rather than being rebuilt, and the sequence of versions records how the series' understanding developed. Concepts keep stable ids across versions, so two can be diffed.\nSafe to re-run, and re-running is how a poor extraction gets redone: the second run appends a new version to the existing graph rather than replacing it or creating a duplicate, so both extractions stay readable and comparable.\nAn ordinary re-run of a topic still folds the graph's current version in as a source, which means a concept already folded away by the size cap stays folded even after raising it. `reset` (topicId only) skips that: it recomputes the whole series from its raw transcripts alone, ignoring the current graph entirely. It still only ever appends a new version, so the pre-reset graph is never lost — it's just no longer what the new one was built from. Costs a full backfill every time, so this is an operator escape hatch, not something to reach for routinely.\nThe event is treated as running under the Chatham House Rule. Nothing in the output names or otherwise identifies anyone who took part, and statements are paraphrased — a verbatim quotation survives only inside quotation marks and only when it identifies no one.\nRegistered ahead of `/artifacts/{artifactId}` so `generate` is not read as an id.\nRuns in a background job rather than inline in this request, since the pipeline can run long enough to exceed the load balancer's backend timeout. This call only claims (or creates) the target artifact and enqueues the run, answering 202 immediately with `generationStatus: 'pending'`. A generation already in flight for this artifact is a no-op: the same, still-pending artifact comes back rather than a second job. Poll `GET /artifacts/{artifactId}` or listen for the `artifact:version` (done) / `artifact:generationFailed` (errored, or too little to map) socket events — on the conversation's room for a conversationId run, the topic's room for a topicId run — to see the claim resolve.",
+        "description": "With a `conversationId`, reads that event's transcript and group chat and writes a ConceptGraphArtifact for it. With a `topicId`, folds every conversation in the series into one topic-scoped graph — which is also how a series predating this feature gets backfilled.\nBoth run automatically when a conversation with the Concept Cartographer agent stops: the event gets its own graph, and the topic's graph is refined with it. A series unfolds over time, so the topic graph accumulates a version per event rather than being rebuilt, and the sequence of versions records how the series' understanding developed. Concepts keep stable ids across versions, so two can be diffed.\nSafe to re-run, and re-running is how a poor extraction gets redone: the second run appends a new version to the existing graph rather than replacing it or creating a duplicate, so both extractions stay readable and comparable.\nA topic graph holds at most CONCEPT_CAP (24) concepts in every version: past that, concepts are folded into related ones, and each folded concept is kept in the payload's `foldedConcepts` under the concept it was folded into. An ordinary re-run of a topic still folds the graph's current version in as a source, and re-applies every fold it holds, which means a concept already folded away by the size cap stays folded even after raising it, or after a later event extracts it again. `reset` (topicId only) skips that: it recomputes the whole series from its raw transcripts alone, ignoring the current graph entirely, so every fold is made afresh. It still only ever appends a new version, so the pre-reset graph is never lost — it's just no longer what the new one was built from. Costs a full backfill every time, so this is an operator escape hatch, not something to reach for routinely.\nThe event is treated as running under the Chatham House Rule. Nothing in the output names or otherwise identifies anyone who took part, and statements are paraphrased — a verbatim quotation survives only inside quotation marks and only when it identifies no one.\nRegistered ahead of `/artifacts/{artifactId}` so `generate` is not read as an id.\nRuns in a background job rather than inline in this request, since the pipeline can run long enough to exceed the load balancer's backend timeout. This call only claims (or creates) the target artifact and enqueues the run, answering 202 immediately with `generationStatus: 'pending'`. A generation already in flight for this artifact is a no-op: the same, still-pending artifact comes back rather than a second job. Poll `GET /artifacts/{artifactId}` or listen for the `artifact:version` (done) / `artifact:generationFailed` (errored, or too little to map) socket events — on the conversation's room for a conversationId run, the topic's room for a topicId run — to see the claim resolve.",
         "tags": [
           "Artifact"
         ],
@@ -476,7 +476,7 @@
           {
             "name": "artifactPasscode",
             "in": "query",
-            "description": "Required unless the caller owns the container or is an administrator",
+            "description": "Required unless the caller owns the container or is an administrator. For a conversation-scoped ConceptGraphArtifact, the passcode of its topic (the series') is also accepted, so a series viewer can open an event's graph by the `artifactId` in the series' `sessions`; the response then omits `messageId` and `pseudonym` from every node.",
             "schema": {
               "type": "string",
               "example": "Xk3fA9dQ"
@@ -625,7 +625,7 @@
           {
             "name": "artifactPasscode",
             "in": "query",
-            "description": "Required unless the caller owns the container or is an administrator",
+            "description": "Required unless the caller owns the container or is an administrator. For a conversation-scoped ConceptGraphArtifact, the passcode of its topic (the series') is also accepted, so a series viewer can open an event's graph by the `artifactId` in the series' `sessions`; the response then omits `messageId` and `pseudonym` from every node.",
             "schema": {
               "type": "string",
               "example": "Xk3fA9dQ"
@@ -742,7 +742,7 @@
           {
             "name": "artifactPasscode",
             "in": "query",
-            "description": "Required unless the caller owns the container or is an administrator",
+            "description": "Required unless the caller owns the container or is an administrator. For a conversation-scoped ConceptGraphArtifact, the passcode of its topic (the series') is also accepted, so a series viewer can open an event's graph by the `artifactId` in the series' `sessions`; the response then omits `messageId` and `pseudonym` from every node.",
             "schema": {
               "type": "string",
               "example": "Xk3fA9dQ"
@@ -6978,6 +6978,15 @@
           }
         }
       },
+      "UnpackTranscriptPasscode": {
+        "type": "object",
+        "properties": {
+          "transcriptPasscode": {
+            "type": "string",
+            "description": "The transcript channel's passcode, the same one the client uses to read the transcript. Required when the transcript has one, which it does by default. A missing or wrong passcode is refused with 400 and reason wrongPasscode."
+          }
+        }
+      },
       "UnpackVisual": {
         "type": "object",
         "required": [
@@ -9144,6 +9153,10 @@
             "type": "string",
             "format": "date-time",
             "description": "Start of the event (its scheduled time when it never started). Omitted when unknown."
+          },
+          "artifactId": {
+            "type": "string",
+            "description": "Id of this event's own concept graph artifact (conversation scope), which a reader of the series may fetch with the series' `artifactPasscode`. Omitted when the event has no graph of its own (too little content, or nothing survived assembly) and on series versions written before event graphs were linked."
           }
         }
       },
@@ -9180,7 +9193,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Labels of concepts folded into this one because the series graph outgrew its size cap. Distinct from an ordinary cross-session merge, which leaves no trace here since the two labels really named the same idea — a folded concept was a genuinely distinct idea, consolidated for space, so its label is kept so a reader can still find it.",
+            "description": "Labels of concepts folded into this one because the series or event graph outgrew its size cap. Distinct from an ordinary cross-session merge, which leaves no trace here since the two labels really named the same idea — a folded concept was a genuinely distinct idea, consolidated for space, so its label is kept so a reader can still find it. On a version that has `foldedConcepts`, this lists the label of every record folded into this concept; older versions have only these labels. A folded concept's gloss is also appended to this concept's `gloss`.",
             "example": [
               "Registry Interop"
             ]
@@ -9277,7 +9290,7 @@
       },
       "ConceptGraphPayload": {
         "type": "object",
-        "description": "The version payload of a ConceptGraphArtifact. Every array defaults to empty, so the artifact can be created when an event starts and fill in as it runs. Nothing about layout is stored — position, size and colour are all derived by the client from the graph itself. Ids are unique across all three arrays, every id in `contributions[].concepts` names a concept in this payload, and every `origin` names an origin prompt in it.",
+        "description": "The version payload of a ConceptGraphArtifact. Every array defaults to empty, so the artifact can be created when an event starts and fill in as it runs. Nothing about layout is stored — position, size and colour are all derived by the client from the graph itself. Ids are unique across all three arrays, every id in `contributions[].concepts` names a concept in this payload, and every `origin` names an origin prompt in it. A series (topic) graph and an event's own graph each hold at most 24 concepts; that limit is the generator's, not the schema's.",
         "properties": {
           "concepts": {
             "type": "array",
@@ -9303,6 +9316,59 @@
             "items": {
               "$ref": "#/components/schemas/GraphSession"
             }
+          },
+          "foldedConcepts": {
+            "type": "array",
+            "description": "Concepts folded into others to keep a series graph or an event graph within its size cap (24), one record each. Omitted when nothing has been folded, and on versions written before folds were recorded. Not drawn: each record names the surface concept it was folded into.",
+            "items": {
+              "$ref": "#/components/schemas/GraphFoldedConcept"
+            }
+          }
+        }
+      },
+      "GraphFoldedConcept": {
+        "type": "object",
+        "description": "A concept folded into another because the series or event graph outgrew its size cap. Carries no provenance, so no message id or pseudonym, and no new text: its label and gloss are the ones the concept had before it was folded. Ids are unique across every node array in the payload, and no label is both a concept's and a folded concept's.",
+        "required": [
+          "id",
+          "label",
+          "foldedInto"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "c-registry-interop"
+          },
+          "label": {
+            "type": "string",
+            "example": "Registry Interop"
+          },
+          "foldedInto": {
+            "type": "string",
+            "description": "Id of the concept in `concepts` this was folded into. Always a surface concept: when that concept is folded later, its folded concepts are re-pointed to the new one.",
+            "example": "c-trust-registry"
+          },
+          "gloss": {
+            "type": "string",
+            "description": "The folded concept's own gloss."
+          },
+          "conversationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every conversation the folded concept came up in."
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of contributions that named this concept before the fold re-pointed them at `foldedInto`. Only contributions still in the payload are listed."
+          },
+          "forced": {
+            "type": "boolean",
+            "description": "True when the fold was made by the fixed fallback rule rather than judged by the model."
           }
         }
       },
@@ -9470,15 +9536,6 @@
           },
           "message": {
             "type": "string"
-          }
-        }
-      },
-      "UnpackTranscriptPasscode": {
-        "type": "object",
-        "properties": {
-          "transcriptPasscode": {
-            "type": "string",
-            "description": "The transcript channel's passcode, the same one the client uses to read the transcript. Required when the transcript has one, which it does by default. A missing or wrong passcode is refused with 400 and reason wrongPasscode."
           }
         }
       }
