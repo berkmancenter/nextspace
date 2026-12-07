@@ -312,10 +312,22 @@ describe('UnpackExplanationMessage', () => {
       expect(shareButton()).toHaveAttribute('aria-disabled', 'true');
     });
 
-    it("says the share posts under the participant's name", () => {
+    it("says the share posts under the participant's pseudonym", () => {
+      render(
+        <UnpackExplanationMessage
+          message={makeExplanationMessage()}
+          onShareToGroupChat={jest.fn()}
+          pseudonym="Showy Alastor"
+        />,
+      );
+
+      expect(shareButton()).toHaveAccessibleDescription('Posts it in Group Chat as Showy Alastor.');
+    });
+
+    it('still explains the share before the pseudonym has loaded', () => {
       renderShareable(jest.fn());
 
-      expect(shareButton()).toHaveAccessibleDescription('Posts the full explanation to Group Chat under your name');
+      expect(shareButton()).toHaveAccessibleDescription('Posts it in Group Chat under your pseudonym.');
     });
 
     it('leaves the button out when sharing is not offered', () => {

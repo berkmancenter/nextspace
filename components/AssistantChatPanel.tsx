@@ -362,6 +362,7 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
           onShareToGroupChat={inactive ? undefined : onShareUnpackToGroupChat}
           onOpenGroupChatPost={onOpenGroupChatPost}
           shareOutcome={msg.id ? unpackShareOutcomes?.[msg.id] : undefined}
+          pseudonym={pseudonym}
         />
       );
     }
