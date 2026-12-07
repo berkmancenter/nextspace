@@ -103,6 +103,9 @@ export const countWords = (text: string): number => text.split(/\s+/).filter(Boo
 
 export const isPassageTooLong = (quote: string): boolean => quote.length > UNPACK_MAX_PASSAGE_CHARACTERS;
 
+export const formatSaidAt = (isoTime: string): string =>
+  new Date(isoTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+
 /** The opening one or two sentences of the explanation, cut from the real text so the preview is its true start. */
 export function previewOpening(whatTheyreSaying: string): string {
   const all = sentenceSpans(whatTheyreSaying).map(({ start, end }) => whatTheyreSaying.slice(start, end));

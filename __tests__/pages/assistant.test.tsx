@@ -3190,7 +3190,7 @@ describe('EventAssistantRoom', () => {
       act(() => {
         socketHandlers('message:new').forEach((handler) => handler(unpackPost));
       });
-      await screen.findByRole('article', { name: 'Where precedent gets its weight' });
+      await screen.findByRole('article', { name: "Shared Berkie's explanation" });
     };
 
     const sentMessageBodies = () =>
@@ -3248,7 +3248,7 @@ describe('EventAssistantRoom', () => {
 
       await user.click(await screen.findByRole('button', { name: 'See it in Group Chat' }));
 
-      const post = await screen.findByRole('article', { name: 'Where precedent gets its weight' });
+      const post = await screen.findByRole('article', { name: "Shared Berkie's explanation" });
       await waitFor(() => expect(post).toHaveFocus());
       expect(post.scrollIntoView).toHaveBeenCalled();
     });
@@ -3261,7 +3261,7 @@ describe('EventAssistantRoom', () => {
       });
 
       await waitFor(() =>
-        expect(screen.queryByRole('article', { name: 'Where precedent gets its weight' })).not.toBeInTheDocument(),
+        expect(screen.queryByRole('article', { name: "Shared Berkie's explanation" })).not.toBeInTheDocument(),
       );
     });
 
@@ -3314,11 +3314,11 @@ describe('EventAssistantRoom', () => {
 
       act(() => {
         socketHandlers('message:new').forEach((handler) =>
-          handler({ ...unpackPost, id: 'later-post', body: { ...unpackPost.body, headline: 'Arrives a moment later' } }),
+          handler({ ...unpackPost, id: 'later-post', body: { ...unpackPost.body, quote: 'Arrives a moment later.' } }),
         );
       });
 
-      const laterPost = await screen.findByRole('article', { name: 'Arrives a moment later' });
+      const laterPost = (await screen.findByText('"Arrives a moment later."')).closest('article')!;
       await waitFor(() => expect(laterPost).toHaveFocus());
       expect(laterPost.scrollIntoView).toHaveBeenCalled();
     });

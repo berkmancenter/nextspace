@@ -1,7 +1,8 @@
 import { FC, forwardRef, useEffect, useId, useRef, useState } from 'react';
+import { People } from '@mui/icons-material';
 import { MessageProps, UnpackExplanation, UnpackShareOutcome, UnpackShareState } from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
-import { unpackShareErrorCopy } from '../../utils/unpackPassage';
+import { formatSaidAt, unpackShareErrorCopy } from '../../utils/unpackPassage';
 
 interface UnpackExplanationMessageProps extends MessageProps {
   /** Leave out where sharing isn't possible, such as after the event, which hides "Share to Group Chat". */
@@ -10,12 +11,10 @@ interface UnpackExplanationMessageProps extends MessageProps {
   onOpenGroupChatPost?: (messageId: string) => void;
   /** How an earlier share of this card went. The card is rebuilt on each tab switch, so the page keeps it. */
   shareOutcome?: UnpackShareOutcome;
+  pseudonym?: string | null;
 }
 
 const headingClassName = 'text-xs font-semibold uppercase tracking-wider mb-1 text-mediumslateblue';
-
-const formatSaidAt = (isoTime: string) =>
-  new Date(isoTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
 
 export const SeeItInGroupChatButton = forwardRef<HTMLButtonElement, { onClick: () => void; 'aria-describedby'?: string }>(
   function SeeItInGroupChatButton({ onClick, 'aria-describedby': describedBy }, ref) {
@@ -39,7 +38,8 @@ const ShareToGroupChat: FC<{
   onOpenGroupChatPost?: (messageId: string) => void;
   earlierOutcome?: UnpackShareOutcome;
   sharingDisabled?: boolean;
-}> = ({ messageId, onShare, onOpenGroupChatPost, earlierOutcome, sharingDisabled }) => {
+  pseudonym?: string | null;
+}> = ({ messageId, onShare, onOpenGroupChatPost, earlierOutcome, sharingDisabled, pseudonym }) => {
   const botName = useBotName();
   const hintId = useId();
   const statusId = useId();
@@ -101,19 +101,24 @@ const ShareToGroupChat: FC<{
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 px-4 py-3 bg-white border-t border-[#D1C4E9]">
+    <div className="flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-t border-[#EDE9FE]">
       {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */}
       <button
         type="button"
         onClick={handleShare}
         aria-disabled={!canShare}
         aria-describedby={hintId}
-        className="rounded-lg border border-[#C7D2FE] bg-white px-3 py-1.5 text-sm font-semibold text-[#312E81] hover:bg-[#F5F3FF] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+        className="flex h-10 shrink-0 items-center gap-2 rounded-full border border-[#C7D2FE] bg-white px-4 text-sm font-semibold text-[#312E81] hover:bg-[#F5F3FF] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
       >
+        <People sx={{ fontSize: 16 }} aria-hidden="true" />
         Share to Group Chat
       </button>
-      <span id={hintId} className="text-xs text-gray-600">
-        {shareState.phase === 'sharing' ? 'Sharing…' : 'Posts the full explanation to Group Chat under your name'}
+      <span id={hintId} className="text-[13px] leading-snug text-[#4B5563]">
+        {shareState.phase === 'sharing'
+          ? 'Sharing…'
+          : pseudonym
+            ? `Posts it in Group Chat as ${pseudonym}.`
+            : 'Posts it in Group Chat under your pseudonym.'}
       </span>
       {errorCopy && (
         <p role="alert" className="text-sm text-[#B91C1C]">
@@ -129,6 +134,7 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
   onShareToGroupChat,
   onOpenGroupChatPost,
   shareOutcome,
+  pseudonym,
 }) => {
   const botName = useBotName();
   const { quote, passage, whatTheyreSaying, whyItMatters, terms, destination, groupChatShare, sharingDisabled } =
@@ -188,6 +194,7 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
             onOpenGroupChatPost={onOpenGroupChatPost}
             earlierOutcome={earlierShareOutcome}
             sharingDisabled={sharingDisabled}
+            pseudonym={pseudonym}
           />
         )}
 

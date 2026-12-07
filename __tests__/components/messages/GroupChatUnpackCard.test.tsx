@@ -1,6 +1,5 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { GroupChatUnpackCard } from '../../../components/messages/GroupChatUnpackCard';
 import { PseudonymousMessage, UnpackExplanation } from '../../../types.internal';
@@ -10,26 +9,27 @@ const explanation: UnpackExplanation = {
   mode: 'passage',
   destination: 'groupChat',
   chunkIds: ['chunk-1'],
-  passage: { start: '2025-10-17T10:43:05Z', end: '2025-10-17T10:43:40Z' },
+  // Built from local time so the "Said at" assertion holds in any time zone.
+  passage: { start: new Date(2025, 9, 17, 10, 43, 5).toISOString(), end: new Date(2025, 9, 17, 10, 43, 40).toISOString() },
   quote: 'Precedential weight concentrates in a few circuits, then decays under what we call doctrinal half-life.',
   whatTheyreSaying: "Most of a ruling's influence comes from a few appeals courts, and it fades at a steady rate.",
   whyItMatters: 'It explains why lower courts lean on a small set of rulings.',
   terms: [],
   headline: 'What the speaker meant by "doctrinal half-life"',
-  footer: 'A participant asked Berkie to share this.',
+  footer: 'Showy Alastor shared this explanation from Berkie.',
   text: 'Plain-text copy of the explanation.',
 };
 
 const makeMessage = (bodyOverrides: Partial<UnpackExplanation> = {}): PseudonymousMessage => ({
   id: 'post-1',
-  pseudonym: 'Berkie',
-  pseudonymId: 'agent-1',
+  pseudonym: 'Showy Alastor',
+  pseudonymId: 'participant-1',
   createdAt: '2025-10-17T10:44:00Z',
   body: { ...explanation, ...bodyOverrides },
   bodyType: 'json',
   channels: ['chat'],
   conversation: 'conv-1',
-  fromAgent: true,
+  fromAgent: false,
   pause: false,
   visible: true,
   upVotes: [],
@@ -37,34 +37,34 @@ const makeMessage = (bodyOverrides: Partial<UnpackExplanation> = {}): Pseudonymo
 });
 
 describe('GroupChatUnpackCard', () => {
-  it('names itself as an unpacked moment from the talk, with the headline as its heading', () => {
+  it("says it is the assistant's explanation, shared by the participant named above it", () => {
     render(<GroupChatUnpackCard message={makeMessage()} />);
 
-    expect(screen.getByText('Unpacking a moment from the talk')).toBeInTheDocument();
-    expect(screen.getByRole('article', { name: 'What the speaker meant by "doctrinal half-life"' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'What the speaker meant by "doctrinal half-life"' })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: "Shared Berkie's explanation" })).toBeInTheDocument();
   });
 
-  it('shows the quote and the explanation in plain words', () => {
+  it('says when the passage was said', () => {
+    render(<GroupChatUnpackCard message={makeMessage()} />);
+
+    expect(screen.getByText(/^Said at 10:43\sAM$/)).toBeInTheDocument();
+  });
+
+  it('leaves out the AI-written headline', () => {
+    render(<GroupChatUnpackCard message={makeMessage()} />);
+
+    expect(screen.queryByText(explanation.headline!)).not.toBeInTheDocument();
+    expect(screen.queryByText('Unpacking a moment from the talk')).not.toBeInTheDocument();
+  });
+
+  it('shows the quote, the explanation in plain words and why it matters here, all open', () => {
     render(<GroupChatUnpackCard message={makeMessage()} />);
 
     expect(screen.getByText(`"${explanation.quote}"`)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'In plain words' })).toBeInTheDocument();
-    expect(screen.getByText(explanation.whatTheyreSaying)).toBeInTheDocument();
-  });
-
-  it('keeps why it matters in a collapsed section until it is opened', async () => {
-    const user = userEvent.setup();
-    render(<GroupChatUnpackCard message={makeMessage()} />);
-    const section = screen.getByText('Why it matters').closest('details')!;
-
-    expect(section).not.toHaveAttribute('open');
-    expect(screen.getByText(explanation.whyItMatters)).not.toBeVisible();
-
-    await user.click(screen.getByText('Why it matters'));
-
-    expect(section).toHaveAttribute('open');
+    expect(screen.getByRole('heading', { name: 'In plain words' })).toBeVisible();
+    expect(screen.getByText(explanation.whatTheyreSaying)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Why it matters here' })).toBeVisible();
     expect(screen.getByText(explanation.whyItMatters)).toBeVisible();
+    expect(document.querySelector('details')).toBeNull();
   });
 
   it('offers no follow-up or other buttons', () => {
@@ -73,18 +73,10 @@ describe('GroupChatUnpackCard', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('shows the footer the server sent, word for word', () => {
-    render(
-      <GroupChatUnpackCard message={makeMessage({ footer: 'Posted because several people asked about this passage.' })} />,
-    );
+  it('leaves out the footer the server adds for chat platforms that show plain text', () => {
+    render(<GroupChatUnpackCard message={makeMessage()} />);
 
-    expect(screen.getByText('Posted because several people asked about this passage.')).toBeInTheDocument();
-  });
-
-  it('names the card by its label when the post has no headline', () => {
-    render(<GroupChatUnpackCard message={makeMessage({ headline: undefined })} />);
-
-    expect(screen.getByRole('article', { name: 'Unpacking a moment from the talk' })).toBeInTheDocument();
+    expect(screen.queryByText(explanation.footer!)).not.toBeInTheDocument();
   });
 
   it('can be found and focused by its message ID, for links from Private Chat', () => {
@@ -95,13 +87,8 @@ describe('GroupChatUnpackCard', () => {
     expect(card).toHaveAttribute('tabindex', '-1');
   });
 
-  it('has no accessibility violations, closed or open', async () => {
-    const user = userEvent.setup();
+  it('has no accessibility violations', async () => {
     const { container } = render(<GroupChatUnpackCard message={makeMessage()} />);
-
-    expect(await axe(container)).toHaveNoViolations();
-
-    await user.click(screen.getByText('Why it matters'));
 
     expect(await axe(container)).toHaveNoViolations();
   });
