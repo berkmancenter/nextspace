@@ -2,7 +2,7 @@ import { FC, forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { People } from '@mui/icons-material';
 import { MessageProps, UnpackExplanation, UnpackShareOutcome, UnpackShareState } from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
-import { formatSaidAt, unpackShareErrorCopy } from '../../utils/unpackPassage';
+import { formatSaidAt, shortenQuote, unpackShareErrorCopy } from '../../utils/unpackPassage';
 
 interface UnpackExplanationMessageProps extends MessageProps {
   /** Leave out where sharing isn't possible, such as after the event, which hides "Share to Group Chat". */
@@ -150,7 +150,7 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
         className="self-end max-w-[90%] rounded-2xl bg-[#F3D5DA] px-4 py-3 text-sm text-gray-900"
       >
         <p className="text-xs font-semibold uppercase tracking-wider mb-1 text-[#7F1D2D]">Unpack this</p>
-        <p>&quot;{quote}&quot;</p>
+        <p>&quot;{shortenQuote(quote)}&quot;</p>
       </div>
 
       <div

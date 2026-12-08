@@ -5,6 +5,7 @@ import { axe } from 'jest-axe';
 import { UnpackExplanationMessage } from '../../../components/messages/UnpackExplanationMessage';
 import { PseudonymousMessage, UnpackShareOutcome } from '../../../types.internal';
 import { ConversationTypeProvider } from '../../../context/ConversationTypeContext';
+import { shortenQuote } from '../../../utils/unpackPassage';
 
 // Built from local time so the "Said at" assertion holds in any time zone.
 const passageStart = new Date(2025, 9, 17, 10, 43, 5).toISOString();
@@ -127,6 +128,15 @@ describe('UnpackExplanationMessage', () => {
     expect(screen.getAllByRole('term')).toHaveLength(2);
     expect(logError.mock.calls.flat().map(String).join(' ')).not.toContain('same key');
     logError.mockRestore();
+  });
+
+  it("cuts a long quote in the participant's request after a whole word", () => {
+    const longQuote = Array.from({ length: 60 }, (_, index) => `word${index + 1}`).join(' ');
+    render(<UnpackExplanationMessage message={makeExplanationMessage({ quote: longQuote })} />);
+    const ask = screen.getByTestId('unpack-ask');
+
+    expect(within(ask).getByText(`"${shortenQuote(longQuote)}"`)).toBeInTheDocument();
+    expect(within(ask).queryByText(/word60/)).not.toBeInTheDocument();
   });
 
   it('has no accessibility violations', async () => {

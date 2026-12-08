@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { GroupChatUnpackCard } from '../../../components/messages/GroupChatUnpackCard';
+import { shortenQuote } from '../../../utils/unpackPassage';
 import { PseudonymousMessage, UnpackExplanation } from '../../../types.internal';
 
 const explanation: UnpackExplanation = {
@@ -65,6 +66,14 @@ describe('GroupChatUnpackCard', () => {
     expect(screen.getByRole('heading', { name: 'Why it matters here' })).toBeVisible();
     expect(screen.getByText(explanation.whyItMatters)).toBeVisible();
     expect(document.querySelector('details')).toBeNull();
+  });
+
+  it('cuts a long quote after a whole word', () => {
+    const longQuote = Array.from({ length: 60 }, (_, index) => `word${index + 1}`).join(' ');
+    render(<GroupChatUnpackCard message={makeMessage({ quote: longQuote })} />);
+
+    expect(screen.getByText(`"${shortenQuote(longQuote)}"`)).toBeInTheDocument();
+    expect(screen.queryByText(/word60/)).not.toBeInTheDocument();
   });
 
   it('offers no follow-up or other buttons', () => {

@@ -1,7 +1,7 @@
 import { FC, useId } from 'react';
 import { PseudonymousMessage, UnpackExplanation } from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
-import { formatSaidAt } from '../../utils/unpackPassage';
+import { formatSaidAt, shortenQuote } from '../../utils/unpackPassage';
 
 interface GroupChatUnpackCardProps {
   message: PseudonymousMessage;
@@ -33,7 +33,9 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) =
       >
         <div className="flex flex-col gap-1.5 border-l-[3px] border-[#A5B4FC] py-0.5 pl-3">
           <p className="m-0 text-xs font-semibold text-[#3730A3]">Said at {formatSaidAt(passage.start)}</p>
-          <blockquote className="m-0 text-[15px] italic leading-normal text-[#374151]">&quot;{quote}&quot;</blockquote>
+          <blockquote className="m-0 text-[15px] italic leading-normal text-[#374151]">
+            &quot;{shortenQuote(quote)}&quot;
+          </blockquote>
         </div>
 
         <section className="flex flex-col gap-1.5">

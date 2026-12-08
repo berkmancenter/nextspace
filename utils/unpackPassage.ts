@@ -103,6 +103,18 @@ export const countWords = (text: string): number => text.split(/\s+/).filter(Boo
 
 export const isPassageTooLong = (quote: string): boolean => quote.length > UNPACK_MAX_PASSAGE_CHARACTERS;
 
+/** About three lines of a chat card; the full passage stays in the transcript. */
+export const UNPACK_QUOTE_MAX_WORDS = 30;
+
+export function shortenQuote(quote: string, maxWords: number = UNPACK_QUOTE_MAX_WORDS): string {
+  const words = quote.trim().split(/\s+/);
+  if (words.length <= maxWords) return quote;
+  return `${words
+    .slice(0, maxWords)
+    .join(' ')
+    .replace(/[^\p{L}\p{N}]+$/u, '')}…`;
+}
+
 export const formatSaidAt = (isoTime: string): string =>
   new Date(isoTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
 
