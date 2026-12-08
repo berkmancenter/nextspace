@@ -132,7 +132,7 @@ const ShareToGroupChat: FC<{
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-t border-[#EDE9FE]">
+    <div className="flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-t border-[#D1C4E9]">
       {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */}
       <button
         type="button"
@@ -152,7 +152,7 @@ const ShareToGroupChat: FC<{
             : 'Posts it in Group Chat under your pseudonym.'}
       </span>
       {errorCopy && (
-        <p role="alert" className="text-sm text-[#B91C1C]">
+        <p role="alert" className="basis-full text-sm text-[#B91C1C]">
           {errorCopy.message}
         </p>
       )}
