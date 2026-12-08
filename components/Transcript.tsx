@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import {
+  ArrowDownward,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -307,10 +308,14 @@ export function Transcript(props: TranscriptProps) {
   }, [hasUnpackPick]);
 
   const followingLiveAtUnpackOpenRef = useRef(false);
+  const [newestInView, setNewestInView] = useState(true);
+  const jumpingToLatestRef = useRef(false);
   useEffect(() => {
     const container = messagesContainerRef.current;
+    jumpingToLatestRef.current = false;
     if (hasUnpackPick) {
       followingLiveAtUnpackOpenRef.current = !!container && checkIsAtBottom(container);
+      setNewestInView(followingLiveAtUnpackOpenRef.current);
       return;
     }
     if (!followingLiveAtUnpackOpenRef.current) return;
@@ -320,7 +325,10 @@ export function Transcript(props: TranscriptProps) {
 
   const jumpToLatest = () => {
     followingLiveAtUnpackOpenRef.current = true;
+    jumpingToLatestRef.current = true;
     scrollToBottom();
+    // The button goes away at the newest caption, which would drop focus to the page
+    rootRef.current?.querySelector<HTMLElement>('[data-unpack-panel]')?.focus({ preventScroll: true });
   };
 
   const selectedChunkIds = useMemo(
@@ -348,7 +356,7 @@ export function Transcript(props: TranscriptProps) {
 
   const openUnpackForChunk = (id: string) => {
     setPassageLimitShown(false);
-    setUnpackPick({ selection: wholeChunks([id]), focusPanel: true });
+    setUnpackPick({ selection: wholeChunks([id]), wholeChunks: true, focusPanel: true });
   };
 
   const tapChunk = (id: string) => {
@@ -358,7 +366,7 @@ export function Transcript(props: TranscriptProps) {
       setUnpackPick(null);
       return;
     }
-    setUnpackPick({ selection: wholeChunks(ids), tappedIds: ids, focusPanel: true });
+    setUnpackPick({ selection: wholeChunks(ids), tappedIds: ids, wholeChunks: true, focusPanel: true });
   };
 
   const pickChunk = (id: string) => (isPhone ? tapChunk(id) : openUnpackForChunk(id));
@@ -561,10 +569,11 @@ export function Transcript(props: TranscriptProps) {
   const handleScroll = useCallback(() => {
     const container = messagesContainerRef.current;
     if (!container || !isOpen) return;
+    const currentlyAtBottom = checkIsAtBottom(container);
+    setNewestInView(currentlyAtBottom);
+    if (currentlyAtBottom) jumpingToLatestRef.current = false;
     // Holding the view still for the Unpacker panel moves scrollTop, but the reader didn't scroll.
     if (unpackOpenRef.current) return;
-
-    const currentlyAtBottom = checkIsAtBottom(container);
 
     // Clear existing timeout
     if (scrollTimeoutRef.current) {
@@ -595,6 +604,9 @@ export function Transcript(props: TranscriptProps) {
       // Adjust scroll to maintain visual position
       container.scrollTop = oldScrollTop - heightDifference;
       preserveScrollRef.current = null; // Reset
+    } else if (jumpingToLatestRef.current) {
+      // A caption that arrives mid-scroll moves the newest one, so the smooth scroll falls short of it
+      scrollToBottom();
     }
   }, [messages]);
 
@@ -765,7 +777,7 @@ export function Transcript(props: TranscriptProps) {
         if (container) {
           const wasAtBottom = Math.abs(container.scrollTop) < 5;
           // Auto-scroll pauses while the Unpacker panel is open, so the picked passages stay where the reader left them.
-          if (!wasAtBottom || unpackOpenRef.current) {
+          if (!jumpingToLatestRef.current && (!wasAtBottom || unpackOpenRef.current)) {
             // Save scroll state to restore after render
             preserveScrollRef.current = {
               scrollHeight: container.scrollHeight,
@@ -837,9 +849,7 @@ export function Transcript(props: TranscriptProps) {
                 <RecordingIndicator />
                 <h2 className="text-xl font-semibold tracking-wide">LIVE TRANSCRIPT</h2>
                 {unpackEnabled && isPhone && unpackPick && (
-                  <span className="text-xs font-semibold text-[#C7D2FE]">
-                    {passageLimitShown ? 'Selecting' : 'Auto-scroll paused'}
-                  </span>
+                  <span className="text-xs text-[#C4B5FD]">{passageLimitShown ? 'Selecting' : 'Auto-scroll paused'}</span>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -961,7 +971,7 @@ export function Transcript(props: TranscriptProps) {
       )}
 
       {unpackEnabled && isOpen && !unpackPick && (
-        <p className="mx-4 mt-3 mb-0 flex-shrink-0 rounded-lg bg-[#EEF0FF] px-3.5 py-2.5 text-[13px] text-[#312E81]">
+        <p className="m-0 flex-shrink-0 border-b border-[#3B2160] bg-[#2A0F45] px-4 py-2.5 text-[13px] leading-[1.4] text-[#DDD6FE]">
           {isPhone ? 'Tap' : 'Select'} any passage and {botName} will unpack it while you keep listening.
         </p>
       )}
@@ -991,7 +1001,7 @@ export function Transcript(props: TranscriptProps) {
                     <div
                       id={`transcript-message-${message.id}`}
                       data-message-id={message.id}
-                      className={`mb-4 ${focusedMessageIds.includes(message.id!) ? 'bg-nx-focus-row dark:shadow-[inset_4px_0_0_var(--nx-border-interactive)]' : ''} ${isPicked ? 'bg-white/10 shadow-[inset_3px_0_0_#A5B4FC]' : ''} ${canUnpack ? `rounded ${isPhone ? 'cursor-pointer' : 'cursor-text'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white` : ''}`}
+                      className={`mb-4 ${focusedMessageIds.includes(message.id!) ? 'bg-nx-focus-row dark:shadow-[inset_4px_0_0_var(--nx-border-interactive)]' : ''} ${canUnpack ? `rounded ${isPhone ? 'cursor-pointer' : 'cursor-text'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white` : ''}`}
                       {...(canUnpack && {
                         tabIndex: message.id === tabStopChunkId ? 0 : -1,
                         role: 'button',
@@ -1009,7 +1019,10 @@ export function Transcript(props: TranscriptProps) {
                       >
                         <span>{message.createdAt ? formatTime(new Date(message.createdAt)) : ''}</span>
                         {isFirstPicked && (
-                          <span className="rounded-full bg-[#4845D2] px-2 py-0.5 text-xs font-semibold text-white">
+                          <span
+                            className={`flex items-center gap-1 rounded-full bg-[#A5B4FC] py-0.5 pr-2.5 pl-2 font-bold text-[#200434] ${isPhone ? 'text-[11px]' : 'text-xs'}`}
+                          >
+                            <ArrowDownward sx={{ fontSize: 13 }} aria-hidden="true" />
                             {shownChunkIds.length > 1
                               ? `Unpacking ${shownChunkIds.length} passages below`
                               : 'Unpacking below'}
@@ -1030,15 +1043,22 @@ export function Transcript(props: TranscriptProps) {
                         className="text-white text-base dark:text-nx-text"
                         style={props.presentation ? PRESENTATION_TEXT.message : undefined}
                       >
-                        {chunkText(message)}
+                        {isPicked && unpackPick?.wholeChunks ? (
+                          <mark className="rounded-[3px] bg-[#4845D2] px-0.5 py-px text-white shadow-[0_0_0_2px_#A5B4FC] [box-decoration-break:clone]">
+                            {chunkText(message)}
+                          </mark>
+                        ) : (
+                          chunkText(message)
+                        )}
                       </p>
                     </div>
                     {isPhone && isLastPicked && (
                       <div role="status" className="mb-4">
                         {passageLimitShown && (
-                          <div className="rounded-lg bg-[#EEF0FF] px-3.5 py-2.5 text-[#312E81]">
-                            <p className="m-0 text-sm font-semibold">{limitNote.title}</p>
-                            <p className="m-0 text-[13px]">{limitNote.detail}</p>
+                          <div className="relative mt-1 flex flex-col gap-1 rounded-xl bg-white px-3.5 py-3 text-[#0B0D0E] shadow-[0_6px_18px_rgba(0,0,0,0.4)]">
+                            <span aria-hidden="true" className="absolute -top-1.5 left-6 h-3 w-3 rotate-45 bg-white" />
+                            <p className="m-0 text-sm font-bold">{limitNote.title}</p>
+                            <p className="m-0 text-[13px] leading-[1.4] text-[#374151]">{limitNote.detail}</p>
                           </div>
                         )}
                       </div>
@@ -1048,13 +1068,14 @@ export function Transcript(props: TranscriptProps) {
               })}
             </div>
           </div>
-          {unpackPick && (
+          {unpackPick && !newestInView && (
             <button
               type="button"
               onClick={jumpToLatest}
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border-0 bg-[#4845D2] px-3.5 py-1.5 text-sm font-semibold text-white shadow-md hover:bg-[#3B38B8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="absolute bottom-3.5 left-1/2 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full border-0 bg-[#EDE9FE] px-4 text-sm font-semibold text-[#312E81] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#DDD6FE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Jump to latest
+              <ArrowDownward sx={{ fontSize: 15 }} aria-hidden="true" />
             </button>
           )}
         </div>

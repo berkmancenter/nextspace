@@ -1,5 +1,5 @@
 import React, { FC, KeyboardEvent, PointerEvent, useEffect, useId, useRef, useState } from 'react';
-import { Close, Lock } from '@mui/icons-material';
+import { CheckCircle, Close } from '@mui/icons-material';
 import { sendUnpackToPrivateChat, useUnpackPreview } from '../hooks/useUnpackPreview';
 import { useAutoClose } from '../hooks/useAutoClose';
 import { useBotName } from '../context/ConversationTypeContext';
@@ -43,7 +43,7 @@ const PANEL_SIZE = { min: 25, max: 75, initial: 45, step: 5 };
 
 const labelClassName = 'text-[11px] font-bold uppercase tracking-[0.08em]';
 const closeButtonClassName =
-  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-[#4B5563] hover:bg-black/5';
+  'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-[#EDE9FE] text-[#312E81] hover:bg-[#DDD6FE] lg:h-[30px] lg:w-[30px]';
 
 const clampSize = (size: number) => Math.min(PANEL_SIZE.max, Math.max(PANEL_SIZE.min, Math.round(size)));
 
@@ -95,16 +95,16 @@ const ResizeHandle: FC<{ size: number; onResize: (size: number) => void }> = ({ 
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onKeyDown={handleKeyDown}
-      className="flex h-4 shrink-0 cursor-row-resize touch-none items-center justify-center bg-[#EEF0FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#4845D2]"
+      className="flex h-3.5 shrink-0 cursor-row-resize touch-none items-center justify-center bg-[#34224D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#A5B4FC]"
     >
-      <span aria-hidden="true" className="h-1 w-10 rounded-full bg-[#A5B4FC]" />
+      <span aria-hidden="true" className="h-1 w-9 rounded-full bg-[#8B7FB0]" />
     </div>
   );
 };
 
 /** A bar that empties as an auto-closing message runs out of time. The message's text already says when it closes. */
-export const AutoCloseBar: FC<{ remainingFraction: number }> = ({ remainingFraction }) => (
-  <div aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-[#E0E7FF]">
+export const AutoCloseBar: FC<{ remainingFraction: number; className: string }> = ({ remainingFraction, className }) => (
+  <div aria-hidden="true" className={`h-1 overflow-hidden ${className}`}>
     <div className="h-full bg-[#4845D2]" style={{ width: `${remainingFraction * 100}%` }} />
   </div>
 );
@@ -114,8 +114,9 @@ const SentConfirmation: FC<{ pending: boolean; onClose: (reason: UnpackCloseReas
   const { remainingFraction, pauseHandlers } = useAutoClose(UNPACK_CONFIRMATION_CLOSE_MS, () => onClose('timedOut'));
   return (
     <div className="flex flex-col gap-2" {...pauseHandlers}>
-      <div className="flex items-start justify-between gap-2">
-        <p className="m-0 text-[15px] font-bold">
+      <div className="flex items-center justify-between gap-3">
+        <p className="m-0 flex items-center gap-2 text-base font-bold">
+          <CheckCircle sx={{ fontSize: 20, color: '#4845D2' }} aria-hidden="true" />
           {pending ? `${botName} is finishing your full description` : 'Full description sent to your Private Chat'}
         </p>
         <button
@@ -127,12 +128,14 @@ const SentConfirmation: FC<{ pending: boolean; onClose: (reason: UnpackCloseReas
           <Close fontSize="small" aria-hidden="true" />
         </button>
       </div>
-      <p className="m-0 text-sm">
+      <p className="m-0 text-sm leading-[1.45] text-[#374151]">
         {pending ? 'It will appear in your Private Chat on the left.' : "It's open on the left."} Select another passage to
         unpack it.
       </p>
-      <p className="m-0 text-xs text-[#4B5563]">This panel closes in {UNPACK_CONFIRMATION_CLOSE_MS / 1000} seconds.</p>
-      <AutoCloseBar remainingFraction={remainingFraction} />
+      <p className="m-0 pb-3.5 text-xs text-[#6B7280]">
+        This panel closes in {UNPACK_CONFIRMATION_CLOSE_MS / 1000} seconds.
+      </p>
+      <AutoCloseBar remainingFraction={remainingFraction} className="-mx-4 bg-[#E5E0F7] lg:-mx-[22px]" />
     </div>
   );
 };
@@ -232,11 +235,11 @@ const UnpackPanelContent: FC<Omit<UnpackPanelProps, 'focusOnOpen'>> = ({
       aria-labelledby={titleId}
       tabIndex={-1}
       data-unpack-panel
-      className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-white px-4 py-3 text-[#1F2937] focus:outline-none"
+      className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-[#F8F6FD] p-4 text-[#0B0D0E] focus:outline-none lg:gap-3.5 lg:px-[22px] lg:py-[18px] ${confirmed ? 'pb-0 lg:pb-0' : ''}`}
     >
-      <div className={confirmed ? 'sr-only' : 'flex items-start justify-between gap-2'}>
+      <div className={confirmed ? 'sr-only' : 'flex items-center justify-between gap-2'}>
         <div className="flex flex-col gap-0.5">
-          <h2 id={titleId} className="m-0 text-[15px] font-bold">
+          <h2 id={titleId} className="m-0 text-base font-bold">
             Unpack this with {botName}
           </h2>
           {passageIds.length > 1 && !overLimit && (
@@ -302,13 +305,12 @@ const UnpackPanelContent: FC<Omit<UnpackPanelProps, 'focusOnOpen'>> = ({
             aria-disabled={!canSend}
             aria-labelledby={sendLabelId}
             aria-describedby={sendHintId}
-            className="flex flex-col gap-[3px] rounded-[10px] border-0 bg-[#4845D2] px-3.5 py-[11px] text-left text-white hover:bg-[#3B38B8] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border-0 bg-[#4845D2] px-3.5 py-2.5 text-center text-white hover:bg-[#3B38B8] aria-disabled:cursor-not-allowed aria-disabled:opacity-60 lg:min-h-0 lg:items-start lg:self-start lg:rounded-[10px] lg:px-3 lg:text-left"
           >
-            <span id={sendLabelId} className="text-sm font-semibold">
+            <span id={sendLabelId} className="text-[15px] font-semibold lg:text-sm">
               Send full description to my Private Chat
             </span>
-            <span id={sendHintId} className="flex items-center gap-1 text-xs text-[#E0E7FF]">
-              <Lock sx={{ fontSize: 13 }} aria-hidden="true" />
+            <span id={sendHintId} className="text-xs text-[#E0E7FF]">
               {sendState.phase === 'sending' ? 'Sending…' : 'Only you see it'}
             </span>
           </button>
@@ -329,7 +331,20 @@ const UnpackPanelContent: FC<Omit<UnpackPanelProps, 'focusOnOpen'>> = ({
  */
 export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props }) => {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(PANEL_SIZE.initial);
+  // Null until the reader resizes it, so the preview takes only the room its content needs
+  const [size, setSize] = useState<number | null>(null);
+  const [fittedSize, setFittedSize] = useState(PANEL_SIZE.initial);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const area = root?.parentElement;
+    if (size !== null || !root || !area || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (area.clientHeight > 0) setFittedSize(clampSize((root.offsetHeight / area.clientHeight) * 100));
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [size]);
   const onClose = props.onClose;
   const focusOnOpenRef = useRef(focusOnOpen);
 
@@ -350,10 +365,10 @@ export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props
       ref={rootRef}
       data-unpack-panel-root
       onKeyDown={handleKeyDown}
-      className="flex min-h-0 shrink-0 flex-col border-t border-[#C7D2FE]"
-      style={{ flexBasis: `${size}%` }}
+      className="flex min-h-0 shrink-0 flex-col"
+      style={size === null ? { maxHeight: `${PANEL_SIZE.max}%` } : { flexBasis: `${size}%` }}
     >
-      <ResizeHandle size={size} onResize={setSize} />
+      <ResizeHandle size={size ?? fittedSize} onResize={setSize} />
       <UnpackPanelContent key={passageKey(props.selection)} {...props} />
     </div>
   );

@@ -407,6 +407,20 @@ describe('UnpackPanel', () => {
       expect(handle()).toHaveAttribute('tabindex', '0');
     });
 
+    it('fits the preview to its content until the reader resizes it, never taking more than the most room', async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      const { container } = renderPanel();
+      const root = container.querySelector<HTMLElement>('[data-unpack-panel-root]')!;
+
+      expect(root.style.flexBasis).toBe('');
+      expect(root.style.maxHeight).toBe('75%');
+      act(() => handle().focus());
+      await user.keyboard('{ArrowUp}');
+
+      expect(root.style.flexBasis).toBe('50%');
+    });
+
     it('grows and shrinks the preview with the arrow keys, Home and End', async () => {
       neverAnswerPreview();
       const user = userEvent.setup();

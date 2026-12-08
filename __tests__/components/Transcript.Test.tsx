@@ -2343,6 +2343,45 @@ describe('Transcript', () => {
         expect(panel()).toBeInTheDocument();
       });
 
+      it('leaves out Jump to latest while the newest caption is still in view', async () => {
+        await openOverLiveTranscript(0);
+
+        expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
+      });
+
+      it('offers Jump to latest once new captions push the newest one out of view', async () => {
+        const { list, addChunk } = await openOverLiveTranscript(0);
+
+        await addChunk('u3', 'A new chunk arrives.');
+        fireEvent.scroll(list);
+
+        expect(await screen.findByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+      });
+
+      it('drops Jump to latest when the reader scrolls back to the newest caption, and keeps focus in the preview', async () => {
+        const user = setupUser();
+        const { list } = await openOverLiveTranscript(-300);
+
+        await user.click(screen.getByRole('button', { name: 'Jump to latest' }));
+        list.scrollTop = 0;
+        fireEvent.scroll(list);
+
+        expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
+        expect(panel()).toHaveFocus();
+      });
+
+      it('keeps going to the newest caption when one arrives during Jump to latest', async () => {
+        const user = setupUser();
+        const { list, addChunk } = await openOverLiveTranscript(-300);
+        await user.click(screen.getByRole('button', { name: 'Jump to latest' }));
+        (Element.prototype.scrollIntoView as jest.Mock).mockClear();
+
+        await addChunk('u3', 'A new chunk arrives.');
+
+        expect(list.scrollTop).toBe(-300);
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      });
+
       it('says nothing about auto-scroll in the header on a wide screen', async () => {
         await openOverLiveTranscript(0);
 
@@ -2517,7 +2556,6 @@ describe('Transcript', () => {
         expect(chunkElement(phoneMessages[1].body)).toHaveAttribute('aria-pressed', 'true');
         expect(within(chunkElement(phoneMessages[1].body)).getByText('Unpacking below')).toBeInTheDocument();
         expect(screen.getByText('Auto-scroll paused')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
         await waitFor(() => expect((SendData as jest.Mock).mock.calls.some(([url]) => url.endsWith('/preview'))).toBe(true));
         const [, , , options] = (SendData as jest.Mock).mock.calls.find(([url]) => url.endsWith('/preview'))!;
         expect(JSON.parse(options.body)).toMatchObject({

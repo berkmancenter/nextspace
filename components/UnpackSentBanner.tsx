@@ -1,5 +1,5 @@
 import { FC, useEffect, useRef } from 'react';
-import { Close } from '@mui/icons-material';
+import { CheckCircle, Close } from '@mui/icons-material';
 import { useBotName } from '../context/ConversationTypeContext';
 import { useAutoClose } from '../hooks/useAutoClose';
 import { UnpackSent } from '../types.internal';
@@ -29,36 +29,39 @@ export const UnpackSentBanner: FC<UnpackSentBannerProps> = ({ sent, onBackToTran
       ref={bannerRef}
       role="status"
       tabIndex={-1}
-      className="mx-2 mt-2 flex flex-col gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF0FF] px-4 py-3 text-[#1F2937] md:mx-8"
+      className="flex shrink-0 flex-col gap-1.5 bg-[#EDE9FE] px-4 pt-3 text-[#374151] focus:outline-none"
       {...pauseHandlers}
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="m-0 text-[15px] font-bold">
+      <div className="flex items-center justify-between gap-2.5">
+        <p className="m-0 flex items-center gap-2 text-sm font-bold text-[#312E81]">
+          <CheckCircle sx={{ fontSize: 18, color: '#4845D2' }} aria-hidden="true" />
           {pending ? `${botName} is finishing your full description` : 'Full description sent here'}
         </p>
         <button
           type="button"
           aria-label="Dismiss"
           onClick={onDismiss}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-[#4B5563] hover:bg-black/5"
+          className="-my-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-[#312E81] hover:bg-black/5"
         >
           <Close fontSize="small" aria-hidden="true" />
         </button>
       </div>
-      <p className="m-0 text-sm">
+      <p className="m-0 text-[13px] leading-[1.4]">
         {pending && 'It will appear here. '}
         {sent.saidAt && `From the ${formatTime(new Date(sent.saidAt))} passage. `}
         <button
           type="button"
           onClick={onBackToTranscript}
-          className="border-0 bg-transparent p-0 font-semibold text-[#4845D2] underline"
+          className="border-0 bg-transparent p-0 font-semibold text-[#4845D2] hover:underline"
         >
           Back to transcript
         </button>{' '}
         to unpack another.
       </p>
-      <p className="m-0 text-xs text-[#4B5563]">This message closes in {UNPACK_CONFIRMATION_CLOSE_MS / 1000} seconds.</p>
-      <AutoCloseBar remainingFraction={remainingFraction} />
+      <p className="m-0 pb-2.5 text-xs text-[#4B5563]">
+        This message closes in {UNPACK_CONFIRMATION_CLOSE_MS / 1000} seconds.
+      </p>
+      <AutoCloseBar remainingFraction={remainingFraction} className="-mx-4 bg-[#DDD6FE]" />
     </div>
   );
 };

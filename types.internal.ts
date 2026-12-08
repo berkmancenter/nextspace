@@ -737,6 +737,8 @@ export interface UnpackPick {
   selection: UnpackSelection;
   /** The chunks picked by tapping on a phone, in spoken order. Unset for a highlight. */
   tappedIds?: string[];
+  /** Set for a tap or Enter, which pick whole chunks and leave no browser highlight to show what was picked. */
+  wholeChunks?: boolean;
   /** Off for a keyboard highlight, which may still be growing when the panel opens. */
   focusPanel: boolean;
 }
