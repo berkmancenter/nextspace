@@ -4,10 +4,13 @@ import {
   isPassageTooLong,
   passageKey,
   previewOpening,
+  shortenQuote,
   unpackErrorCopy,
   widenSelection,
   UNPACK_MAX_PASSAGE_CHARACTERS,
+  UNPACK_QUOTE_MAX_WORDS,
 } from '../../utils/unpackPassage';
+import { UnpackExplanation } from '../../types.internal';
 
 const chunks = [
   { id: 'c1', text: 'We built on the Caselaw Access Project. It has 6.7 million decisions.' },
@@ -192,6 +195,40 @@ describe('previewOpening', () => {
     const long = `Word ${'word '.repeat(40).trim()}.`;
 
     expect(previewOpening(`${long} ${long} ${long}`)).toBe(`${long}…`);
+  });
+});
+
+describe('shortenQuote', () => {
+  const words = (count: number) => Array.from({ length: count }, (_, index) => `word${index + 1}`).join(' ');
+
+  it('leaves a quote at the word limit as it is', () => {
+    expect(shortenQuote(words(UNPACK_QUOTE_MAX_WORDS))).toBe(words(UNPACK_QUOTE_MAX_WORDS));
+  });
+
+  it('cuts a longer quote after its last whole word and marks the cut', () => {
+    expect(shortenQuote(words(UNPACK_QUOTE_MAX_WORDS + 5))).toBe(`${words(UNPACK_QUOTE_MAX_WORDS)}…`);
+  });
+
+  it('drops punctuation left at the cut, so the ellipsis follows a word', () => {
+    const quote = `${words(UNPACK_QUOTE_MAX_WORDS - 1)} end, and more words follow.`;
+
+    expect(shortenQuote(quote)).toBe(`${words(UNPACK_QUOTE_MAX_WORDS - 1)} end…`);
+  });
+
+  it('drops a dash standing alone at the cut', () => {
+    const quote = `${words(UNPACK_QUOTE_MAX_WORDS - 1)} — and more words follow.`;
+
+    expect(shortenQuote(quote)).toBe(`${words(UNPACK_QUOTE_MAX_WORDS - 1)}…`);
+  });
+
+  it.each(['50%', "students'", 'C++'])('keeps %s whole when it is the last word before the cut', (lastWord) => {
+    const quote = `${words(UNPACK_QUOTE_MAX_WORDS - 1)} ${lastWord} and more words follow.`;
+
+    expect(shortenQuote(quote)).toBe(`${words(UNPACK_QUOTE_MAX_WORDS - 1)} ${lastWord}…`);
+  });
+
+  it('counts words across line breaks and repeated spaces', () => {
+    expect(shortenQuote('one\n two   three', 2)).toBe('one two…');
   });
 });
 
