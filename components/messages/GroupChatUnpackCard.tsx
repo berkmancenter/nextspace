@@ -19,6 +19,7 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) =
   const botName = useBotName();
   const { quote, passage, whatTheyreSaying, whyItMatters } = message.body as UnpackExplanation;
   const labelId = useId();
+  const saidAtId = useId();
 
   return (
     <div className="flex w-full max-w-[560px] flex-col items-start gap-1.5">
@@ -28,11 +29,13 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) =
       <article
         id={message.id ? groupChatMessageElementId(message.id) : undefined}
         tabIndex={-1}
-        aria-labelledby={labelId}
+        aria-labelledby={`${labelId} ${saidAtId}`}
         className="flex w-full flex-col gap-3.5 rounded-xl border border-[#A5B4FC] bg-white px-5 py-[18px] text-[#0B0D0E] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#4845D2]"
       >
         <div className="flex flex-col gap-1.5 border-l-[3px] border-[#A5B4FC] py-0.5 pl-3">
-          <p className="m-0 text-xs font-semibold text-[#3730A3]">Said at {formatSaidAt(passage.start)}</p>
+          <p id={saidAtId} className="m-0 text-xs font-semibold text-[#3730A3]">
+            Said at {formatSaidAt(passage.start)}
+          </p>
           <blockquote className="m-0 text-[15px] italic leading-normal text-[#374151]">
             &quot;{shortenQuote(quote)}&quot;
           </blockquote>

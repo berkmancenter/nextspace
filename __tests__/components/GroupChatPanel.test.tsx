@@ -2557,14 +2557,14 @@ describe('GroupChatPanel', () => {
     it('shows the post as an Unpacker card', () => {
       render(<GroupChatPanel {...baseProps} messages={[unpackPost]} />);
 
-      expect(screen.getByRole('article', { name: "Shared Berkie's explanation" })).toBeInTheDocument();
+      expect(screen.getByRole('article', { name: /^Shared Berkie's explanation/ })).toBeInTheDocument();
       expect(screen.getByText('"Precedent decays under what we call doctrinal half-life."')).toBeInTheDocument();
     });
 
     it('reads a post whose body arrives as a JSON string', () => {
       render(<GroupChatPanel {...baseProps} messages={[{ ...unpackPost, body: JSON.stringify(unpackPost.body) }]} />);
 
-      expect(screen.getByRole('article', { name: "Shared Berkie's explanation" })).toBeInTheDocument();
+      expect(screen.getByRole('article', { name: /^Shared Berkie's explanation/ })).toBeInTheDocument();
     });
 
     it('draws the card a participant shared under their pseudonym, without the plain-text footer', () => {
@@ -2578,14 +2578,14 @@ describe('GroupChatPanel', () => {
       render(<GroupChatPanel {...baseProps} messages={[shared]} />);
 
       expect(screen.getByText('Alice')).toBeInTheDocument();
-      expect(screen.getByRole('article', { name: "Shared Berkie's explanation" })).toBeInTheDocument();
+      expect(screen.getByRole('article', { name: /^Shared Berkie's explanation/ })).toBeInTheDocument();
       expect(screen.queryByText('Alice shared this explanation from Berkie.')).not.toBeInTheDocument();
     });
 
     it("draws the reader's own shared card", () => {
       render(<GroupChatPanel {...baseProps} messages={[{ ...unpackPost, fromAgent: false, pseudonym: 'test-user' }]} />);
 
-      expect(screen.getByRole('article', { name: "Shared Berkie's explanation" })).toBeInTheDocument();
+      expect(screen.getByRole('article', { name: /^Shared Berkie's explanation/ })).toBeInTheDocument();
     });
 
     it('scrolls to and focuses the post a Private Chat link points at, then reports it done', async () => {

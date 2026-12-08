@@ -41,7 +41,22 @@ describe('GroupChatUnpackCard', () => {
   it("says it is the assistant's explanation, shared by the participant named above it", () => {
     render(<GroupChatUnpackCard message={makeMessage()} />);
 
-    expect(screen.getByRole('article', { name: "Shared Berkie's explanation" })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: /^Shared Berkie's explanation/ })).toBeInTheDocument();
+  });
+
+  it('names each card by when its passage was said, so cards in a list sound different', () => {
+    const laterStart = new Date(2025, 9, 17, 11, 2, 0).toISOString();
+    render(
+      <>
+        <GroupChatUnpackCard message={makeMessage()} />
+        <GroupChatUnpackCard
+          message={{ ...makeMessage({ passage: { start: laterStart, end: laterStart } }), id: 'post-2' }}
+        />
+      </>,
+    );
+
+    expect(screen.getByRole('article', { name: /^Shared Berkie's explanation Said at 10:43\sAM$/ })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: /^Shared Berkie's explanation Said at 11:02\sAM$/ })).toBeInTheDocument();
   });
 
   it('says when the passage was said', () => {
