@@ -99,7 +99,9 @@ export function widenSelection(chunks: TranscriptChunkText[], selection: UnpackS
 export const passageKey = ({ startMessageId, startOffset, endMessageId, endOffset }: UnpackSelection): string =>
   `${startMessageId}:${startOffset}-${endMessageId}:${endOffset}`;
 
-export const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
+const splitWords = (text: string): string[] => text.split(/\s+/).filter(Boolean);
+
+export const countWords = (text: string): number => splitWords(text).length;
 
 export const isPassageTooLong = (quote: string): boolean => quote.length > UNPACK_MAX_PASSAGE_CHARACTERS;
 
@@ -107,7 +109,7 @@ export const isPassageTooLong = (quote: string): boolean => quote.length > UNPAC
 export const UNPACK_QUOTE_MAX_WORDS = 30;
 
 export function shortenQuote(quote: string, maxWords: number = UNPACK_QUOTE_MAX_WORDS): string {
-  const words = quote.trim().split(/\s+/);
+  const words = splitWords(quote);
   if (words.length <= maxWords) return quote;
   return `${words
     .slice(0, maxWords)
