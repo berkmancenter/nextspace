@@ -3,6 +3,12 @@ import { TranscriptChunkText, UnpackErrorCopy, UnpackErrorReason, UnpackSelectio
 /** Matches the server's limit (llm_engine UNPACK_PASSAGE_MAX_CHARACTERS) on the widened quote. */
 export const UNPACK_MAX_PASSAGE_CHARACTERS = 2000;
 
+/** Matches the server's limit (llm_engine UNPACK_MAX_PASSAGES): transcript chunks with words in one ask. */
+export const UNPACK_MAX_PASSAGES = 2;
+
+/** How long the "sent" confirmation stays up, unless the participant is reading it with the pointer or keyboard. */
+export const UNPACK_CONFIRMATION_CLOSE_MS = 10 * 1000;
+
 /** Shorter selections are usually a stray double-click on one word, not a request. */
 export const UNPACK_MIN_WORDS = 3;
 
@@ -128,11 +134,44 @@ export function previewOpening(whatTheyreSaying: string): string {
   return opening.length < whatTheyreSaying.trim().length ? `${opening}…` : opening;
 }
 
-export function alsoCoversLine(termCount: number): string {
-  if (termCount === 0) return 'The full explanation also covers why it matters.';
-  const terms = termCount === 1 ? '1 key term' : `${termCount} key terms`;
-  return `The full explanation also covers why it matters and ${terms}.`;
+/** The chunks a selection covers, in spoken order, leaving out chunks with no words as the server does. */
+export function passageChunkIds(chunks: TranscriptChunkText[], selection: UnpackSelection): string[] {
+  const start = chunks.findIndex(({ id }) => id === selection.startMessageId);
+  const end = chunks.findIndex(({ id }) => id === selection.endMessageId);
+  if (start === -1 || end === -1) return [];
+  return chunks
+    .slice(start, end + 1)
+    .filter(({ text }) => text.trim())
+    .map(({ id }) => id);
 }
+
+/**
+ * The selection after a phone tap. Selected passages always stay next to each other in the transcript.
+ * @param selectedIds The selected chunk IDs, in spoken order.
+ * @param tappedId The chunk that was tapped.
+ * @param orderedIds Every chunk ID on the page, in spoken order.
+ * @returns The new selection, and whether the tap was refused for going past the limit.
+ */
+export function nextTappedPassages(
+  selectedIds: string[],
+  tappedId: string,
+  orderedIds: string[],
+): { ids: string[]; overLimit: boolean } {
+  if (selectedIds.includes(tappedId)) return { ids: selectedIds.filter((id) => id !== tappedId), overLimit: false };
+
+  const tapped = orderedIds.indexOf(tappedId);
+  const first = orderedIds.indexOf(selectedIds[0]);
+  const last = orderedIds.indexOf(selectedIds[selectedIds.length - 1]);
+  const isNeighbor = first !== -1 && last !== -1 && (tapped === first - 1 || tapped === last + 1);
+  if (!isNeighbor) return { ids: [tappedId], overLimit: false };
+  if (selectedIds.length >= UNPACK_MAX_PASSAGES) return { ids: selectedIds, overLimit: true };
+  return { ids: tapped < first ? [tappedId, ...selectedIds] : [...selectedIds, tappedId], overLimit: false };
+}
+
+export const passageLimitNote = (botName: string): { title: string; detail: string } => ({
+  title: `${botName} can unpack up to ${UNPACK_MAX_PASSAGES} passages at a time.`,
+  detail: `Unpack these first, then pick the next ones. Or ask ${botName} about any part of the talk in your Private Chat.`,
+});
 
 const errorCopy = (botName: string): Record<UnpackErrorReason, UnpackErrorCopy> => {
   const unreadableSelection = {
@@ -142,6 +181,11 @@ const errorCopy = (botName: string): Record<UnpackErrorReason, UnpackErrorCopy> 
   };
   return {
     selectionTooLong: { message: 'Select a shorter passage.', canRetry: false, canSend: false },
+    tooManyPassages: {
+      message: `${passageLimitNote(botName).title} ${passageLimitNote(botName).detail}`,
+      canRetry: false,
+      canSend: false,
+    },
     unpackFailed: { message: `${botName} couldn't unpack this just now.`, canRetry: true, canSend: true },
     rateLimited: {
       message: "You've asked about a lot of passages this minute. Wait a moment, then try again.",

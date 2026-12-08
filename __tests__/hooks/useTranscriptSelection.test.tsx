@@ -152,7 +152,7 @@ describe('useTranscriptSelection', () => {
 
     fireEvent.pointerUp(document);
 
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'Precedential weight concentrates' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'Precedential weight concentrates' }), 'pointer');
   });
 
   it('reports a keyboard selection once it has held still', () => {
@@ -166,7 +166,7 @@ describe('useTranscriptSelection', () => {
     expect(onSelect).not.toHaveBeenCalled();
     holdStill(1);
 
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on' }), 'keyboard');
   });
 
   it('reports only where a keyboard selection ends up while it keeps growing', () => {
@@ -182,7 +182,7 @@ describe('useTranscriptSelection', () => {
     holdStill();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on the' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on the' }), 'keyboard');
   });
 
   it('drops a keyboard selection still settling when the transcript goes away', () => {
@@ -213,7 +213,7 @@ describe('useTranscriptSelection', () => {
     fireEvent.pointerUp(document);
 
     expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on the' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on the' }), 'pointer');
   });
 
   it('skips a selection of fewer than three words', () => {
@@ -239,7 +239,7 @@ describe('useTranscriptSelection', () => {
     changeSelection();
     holdStill();
 
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on' }), 'keyboard');
   });
 
   it('does not report the same highlight again when it is clicked', () => {
@@ -288,7 +288,7 @@ describe('useTranscriptSelection', () => {
 
     fireEvent.pointerUp(document);
 
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'Precedential weight concentrates' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'Precedential weight concentrates' }), 'pointer');
   });
 
   it('still reports keyboard selections after a right-click on the transcript', () => {
@@ -301,7 +301,7 @@ describe('useTranscriptSelection', () => {
     changeSelection();
     holdStill();
 
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: 'We built on' }), 'keyboard');
   });
 
   it('ignores a drag that starts outside the transcript', () => {

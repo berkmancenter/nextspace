@@ -1,0 +1,469 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
+import { UnpackPanel } from '../../components/UnpackPanel';
+import { SendData } from '../../utils';
+import { formatTimeRange } from '../../utils/catchUp';
+import { TranscriptChunkText, UnpackSelection } from '../../types.internal';
+import { ConversationTypeProvider } from '../../context/ConversationTypeContext';
+
+jest.mock('../../utils', () => ({
+  SendData: jest.fn(),
+  Api: { get: jest.fn(() => ({ getAccessToken: jest.fn(() => 'token') })) },
+}));
+
+const mockSendData = SendData as jest.Mock;
+
+const chunks: TranscriptChunkText[] = [
+  {
+    id: 'c1',
+    text: "The citation graph isn't scale-free. Precedential weight concentrates in a few circuits, then decays.",
+    createdAt: '2025-10-17T10:43:00Z',
+  },
+  { id: 'c2', text: 'And that has real consequences for lower courts.', createdAt: '2025-10-17T10:44:05Z' },
+  { id: 'c3', text: 'Which is the part nobody budgets for.', createdAt: '2025-10-17T10:44:30Z' },
+];
+const text = chunks[0].text;
+const selection: UnpackSelection = {
+  startMessageId: 'c1',
+  startOffset: text.indexOf('weight'),
+  endMessageId: 'c1',
+  endOffset: text.indexOf('few'),
+};
+const widenedRange = {
+  startMessageId: 'c1',
+  startOffset: text.indexOf('Precedential'),
+  endMessageId: 'c1',
+  endOffset: text.length,
+};
+const wholeChunks = (from: string, to: string): UnpackSelection => ({
+  startMessageId: from,
+  startOffset: 0,
+  endMessageId: to,
+  endOffset: chunks.find(({ id }) => id === to)!.text.length,
+});
+
+const preview = {
+  askId: 'ask-1',
+  explanation: {
+    range: widenedRange,
+    chunkIds: ['c1'],
+    passage: { start: '2025-10-17T10:43:00Z', end: '2025-10-17T10:43:10Z' },
+    quote: 'Precedential weight concentrates in a few circuits, then decays.',
+    whatTheyreSaying:
+      "A ruling's influence mostly comes from a few appeals courts. It fades at a steady rate. The speaker calls that rate doctrinal half-life.",
+    whyItMatters: 'Lower courts lean on fewer precedents.',
+    terms: [],
+    headline: 'Doctrinal half-life',
+    visual: null,
+  },
+};
+const opening = "A ruling's influence mostly comes from a few appeals courts. It fades at a steady rate.…";
+
+const respond = ({
+  previewResponse = preview as unknown,
+  sendResponse = { askId: 'ask-1', status: 'sent' } as unknown,
+} = {}) =>
+  mockSendData.mockImplementation((url: string) =>
+    Promise.resolve(url.endsWith('/preview') ? previewResponse : sendResponse),
+  );
+
+const neverAnswerPreview = (sendResponse: unknown = { askId: 'ask-1', status: 'sent' }) =>
+  mockSendData.mockImplementation((url: string) =>
+    url.endsWith('/preview') ? new Promise(() => {}) : Promise.resolve(sendResponse),
+  );
+
+const passcode = 'transcript-passcode';
+const sendName = 'Send full description to my Private Chat';
+
+const previewCalls = () => mockSendData.mock.calls.filter(([url]) => url.endsWith('/preview'));
+const sendCalls = () => mockSendData.mock.calls.filter(([url]) => url.endsWith('/send'));
+
+function renderPanel(props: Partial<React.ComponentProps<typeof UnpackPanel>> = {}) {
+  const handlers = { onClose: jest.fn(), onSent: jest.fn() };
+  const utils = render(
+    <div data-testid="transcript-body" style={{ display: 'flex', flexDirection: 'column' }}>
+      <UnpackPanel
+        conversationId="conv-1"
+        transcriptPasscode={passcode}
+        selection={selection}
+        chunks={chunks}
+        confirmIn="panel"
+        {...handlers}
+        {...props}
+      />
+    </div>,
+  );
+  return { ...utils, ...handlers };
+}
+
+const sendFromPanel = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: sendName }));
+
+describe('UnpackPanel', () => {
+  beforeEach(() => mockSendData.mockReset());
+
+  describe('the preview', () => {
+    it('opens with focus on it, saying Berkie is reading the passage', () => {
+      neverAnswerPreview();
+      renderPanel();
+
+      const panel = screen.getByRole('region', { name: 'Unpack this with Berkie' });
+      expect(panel).toHaveFocus();
+      expect(screen.getByText("Berkie's explanation · Preview")).toBeInTheDocument();
+      expect(screen.getByText('Berkie is reading this')).toBeInTheDocument();
+      expect(screen.getByTestId('unpack-loading-dots')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('asks for a preview of the passage widened to whole sentences', async () => {
+      respond();
+      renderPanel();
+
+      await waitFor(() => expect(previewCalls()).toHaveLength(1));
+      expect(previewCalls()[0][0]).toBe('unpack/conv-1/preview');
+      expect(JSON.parse(previewCalls()[0][3].body)).toEqual({ ...widenedRange, transcriptPasscode: passcode });
+    });
+
+    it("shows the opening of Berkie's explanation, with no quote or list of what else it covers", async () => {
+      respond();
+      renderPanel();
+
+      expect(await screen.findByText(opening)).toBeInTheDocument();
+      expect(screen.queryByTestId('unpack-loading-dots')).not.toBeInTheDocument();
+      expect(screen.queryByText(/also covers/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Precedential weight/)).not.toBeInTheDocument();
+    });
+
+    it('says how many passages it covers and when they were said, for two passages', () => {
+      neverAnswerPreview();
+      renderPanel({ selection: wholeChunks('c1', 'c2') });
+
+      // Intl puts a narrow no-break space before AM and PM, which the text matcher reads as a plain space.
+      const times = formatTimeRange(new Date(chunks[0].createdAt!), new Date(chunks[1].createdAt!)).replace(/\s/g, ' ');
+      expect(screen.getByText(`2 passages · ${times}`)).toBeInTheDocument();
+    });
+
+    it('leaves out the passage count for one passage', () => {
+      neverAnswerPreview();
+      renderPanel();
+
+      expect(screen.queryByText(/passages ·/)).not.toBeInTheDocument();
+    });
+
+    it('explains the passage limit instead of asking for a preview when the highlight covers too many passages', async () => {
+      respond();
+      renderPanel({ selection: wholeChunks('c1', 'c3') });
+
+      expect(screen.getByText('Berkie can unpack up to 2 passages at a time.')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Unpack these first, then pick the next ones. Or ask Berkie about any part of the talk in your Private Chat.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: sendName })).not.toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(previewCalls()).toHaveLength(0);
+    });
+
+    it('asks for a shorter passage instead of a preview when the selection is too long', async () => {
+      respond();
+      const longText = `${'word '.repeat(450).trim()}.`;
+      renderPanel({
+        chunks: [{ id: 'long', text: longText }],
+        selection: { startMessageId: 'long', startOffset: 0, endMessageId: 'long', endOffset: 20 },
+      });
+
+      expect(screen.getByText('Select a shorter passage.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: sendName })).toHaveAttribute('aria-disabled', 'true');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(previewCalls()).toHaveLength(0);
+    });
+
+    it('offers to try again when Berkie could not write the explanation, and keeps focus in the panel', async () => {
+      mockSendData.mockResolvedValueOnce({ error: true, status: 503, reason: 'unpackFailed' });
+      mockSendData.mockResolvedValueOnce(preview);
+      const user = userEvent.setup();
+      renderPanel();
+
+      expect(await screen.findByText("Berkie couldn't unpack this just now.")).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: sendName })).not.toHaveAttribute('aria-disabled', 'true');
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByText(opening)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Unpack this with Berkie' })).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+    });
+
+    it("names the event's assistant", () => {
+      neverAnswerPreview();
+      render(
+        <ConversationTypeProvider initialBotName="Juniper">
+          <UnpackPanel
+            conversationId="conv-1"
+            selection={selection}
+            chunks={chunks}
+            confirmIn="panel"
+            onClose={jest.fn()}
+            onSent={jest.fn()}
+          />
+        </ConversationTypeProvider>,
+      );
+
+      expect(screen.getByRole('region', { name: 'Unpack this with Juniper' })).toBeInTheDocument();
+    });
+  });
+
+  describe('sending', () => {
+    it('sends the full description to Private Chat before the preview arrives', async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      const { onSent } = renderPanel();
+
+      await sendFromPanel(user);
+
+      expect(sendCalls()).toEqual([
+        ['unpack/conv-1/send', { ...widenedRange, transcriptPasscode: passcode, destination: 'privateChat' }, 'token'],
+      ]);
+      await waitFor(() => expect(onSent).toHaveBeenCalledWith('sent'));
+    });
+
+    it('says only the participant sees it', () => {
+      neverAnswerPreview();
+      renderPanel();
+
+      expect(screen.getByRole('button', { name: sendName })).toHaveAccessibleDescription('Only you see it');
+    });
+
+    it('turns into a confirmation that takes focus, when Private Chat opens beside the transcript', async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      renderPanel();
+
+      await sendFromPanel(user);
+
+      const status = await screen.findByRole('status');
+      expect(status).toHaveTextContent('Full description sent to your Private Chat');
+      expect(status).toHaveTextContent("It's open on the left. Select another passage to unpack it.");
+      expect(status).toHaveTextContent('This panel closes in 10 seconds.');
+      await waitFor(() => expect(status).toHaveFocus());
+      expect(screen.queryByRole('button', { name: sendName })).not.toBeInTheDocument();
+    });
+
+    it('says the description is on its way when Berkie is still writing it', async () => {
+      neverAnswerPreview({ askId: 'ask-1', status: 'pending' });
+      const user = userEvent.setup();
+      const { onSent } = renderPanel();
+
+      await sendFromPanel(user);
+
+      const status = await screen.findByRole('status');
+      expect(status).toHaveTextContent('Berkie is finishing your full description');
+      expect(status).toHaveTextContent('It will appear in your Private Chat on the left.');
+      expect(onSent).toHaveBeenCalledWith('pending');
+    });
+
+    it('closes instead, when Private Chat replaces the transcript on screen', async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      const { onSent, onClose } = renderPanel({ confirmIn: 'privateChat' });
+
+      await sendFromPanel(user);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith('sent'));
+      expect(onSent).toHaveBeenCalledWith('sent');
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('keeps the confirmation area on the page before sending, so screen readers announce it', () => {
+      neverAnswerPreview();
+      renderPanel();
+
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('sends only once when Send is clicked twice', async () => {
+      let finishSending: (value: unknown) => void = () => {};
+      mockSendData.mockImplementation((url: string) =>
+        url.endsWith('/preview') ? new Promise(() => {}) : new Promise((resolve) => (finishSending = resolve)),
+      );
+      const user = userEvent.setup();
+      renderPanel();
+      const send = screen.getByRole('button', { name: sendName });
+
+      await user.click(send);
+      expect(send).toHaveAttribute('aria-disabled', 'true');
+      expect(send).toHaveFocus();
+      await user.click(send);
+      finishSending({ askId: 'ask-1', status: 'sent' });
+
+      expect(await screen.findByText('Full description sent to your Private Chat')).toBeInTheDocument();
+      expect(sendCalls()).toHaveLength(1);
+    });
+
+    it('explains a refused send and blocks sending again when it cannot work', async () => {
+      neverAnswerPreview({ error: true, status: 409, reason: 'noPrivateChat' });
+      const user = userEvent.setup();
+      const { onSent } = renderPanel();
+
+      await sendFromPanel(user);
+
+      expect(
+        await screen.findByText("Berkie couldn't find your Private Chat. Reload the page, then try again."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: sendName })).toHaveAttribute('aria-disabled', 'true');
+      expect(onSent).not.toHaveBeenCalled();
+    });
+
+    it('lets the participant send again after a rate limit', async () => {
+      neverAnswerPreview({ error: true, status: 429, reason: 'rateLimited' });
+      const user = userEvent.setup();
+      renderPanel();
+
+      await sendFromPanel(user);
+      await screen.findByText("You've asked about a lot of passages this minute. Wait a moment, then try again.");
+      await sendFromPanel(user);
+
+      expect(sendCalls()).toHaveLength(2);
+    });
+  });
+
+  describe('the confirmation', () => {
+    const sendAndConfirm = async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const rendered = renderPanel();
+      await sendFromPanel(user);
+      await screen.findByText('Full description sent to your Private Chat');
+      return { ...rendered, user };
+    };
+
+    afterEach(() => jest.useRealTimers());
+
+    it('closes by itself after 10 seconds', async () => {
+      jest.useFakeTimers();
+      const { onClose } = await sendAndConfirm();
+
+      act(() => jest.advanceTimersByTime(9000));
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(1000));
+
+      expect(onClose).toHaveBeenCalledWith('timedOut');
+    });
+
+    it('closes from its close button', async () => {
+      const { onClose, user } = await sendAndConfirm();
+
+      await user.click(screen.getByRole('button', { name: 'Close and restore the full transcript' }));
+
+      expect(onClose).toHaveBeenCalledWith('closeButton');
+    });
+
+    it('has no accessibility violations', async () => {
+      const { container } = await sendAndConfirm();
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe('closing', () => {
+    it('closes from the close button', async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      const { onClose } = renderPanel();
+
+      await user.click(screen.getByRole('button', { name: 'Close preview and restore the full transcript' }));
+
+      expect(onClose).toHaveBeenCalledWith('closeButton');
+    });
+
+    it('closes with Escape, without passing it on to the rest of the page', async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      const pageKeys = jest.fn();
+      document.addEventListener('keydown', pageKeys);
+      const { onClose } = renderPanel();
+
+      await user.keyboard('{Escape}');
+
+      expect(onClose).toHaveBeenCalledWith('escape');
+      expect(pageKeys).not.toHaveBeenCalled();
+      document.removeEventListener('keydown', pageKeys);
+    });
+  });
+
+  describe('resizing', () => {
+    const handle = () => screen.getByRole('separator', { name: 'Resize transcript and preview' });
+
+    it('has a handle between the transcript and the preview that reports how much room the preview has', () => {
+      neverAnswerPreview();
+      renderPanel();
+
+      expect(handle()).toHaveAttribute('aria-orientation', 'horizontal');
+      expect(handle()).toHaveAttribute('aria-valuemin', '25');
+      expect(handle()).toHaveAttribute('aria-valuemax', '75');
+      expect(handle()).toHaveAttribute('aria-valuenow', '45');
+      expect(handle()).toHaveAttribute('tabindex', '0');
+    });
+
+    it('grows and shrinks the preview with the arrow keys, Home and End', async () => {
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      renderPanel();
+      act(() => handle().focus());
+
+      await user.keyboard('{ArrowUp}');
+      expect(handle()).toHaveAttribute('aria-valuenow', '50');
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      expect(handle()).toHaveAttribute('aria-valuenow', '40');
+      await user.keyboard('{End}');
+      expect(handle()).toHaveAttribute('aria-valuenow', '75');
+      await user.keyboard('{Home}');
+      expect(handle()).toHaveAttribute('aria-valuenow', '25');
+    });
+
+    it.each(['mouse', 'touch'])('follows a %s drag on the handle, within the limits', (pointerType) => {
+      neverAnswerPreview();
+      renderPanel();
+      jest.spyOn(screen.getByTestId('transcript-body'), 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+        bottom: 500,
+        height: 400,
+      } as DOMRect);
+      handle().setPointerCapture = jest.fn();
+
+      // jsdom has no PointerEvent, and a plain Event carries no position.
+      const pointer = (type: string, clientY: number) => {
+        const event = new MouseEvent(type, { bubbles: true, clientY });
+        Object.assign(event, { pointerId: 1, pointerType });
+        fireEvent(handle(), event);
+      };
+
+      pointer('pointerdown', 320);
+      pointer('pointermove', 300);
+      expect(handle()).toHaveAttribute('aria-valuenow', '50');
+      pointer('pointermove', 110);
+      expect(handle()).toHaveAttribute('aria-valuenow', '75');
+      pointer('pointerup', 110);
+      pointer('pointermove', 400);
+
+      expect(handle()).toHaveAttribute('aria-valuenow', '75');
+    });
+  });
+
+  it('has no accessibility violations', async () => {
+    respond();
+    const { container } = renderPanel({ selection: wholeChunks('c1', 'c2') });
+    await screen.findByText(/ruling's influence/);
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('has no accessibility violations while showing the passage limit', async () => {
+    neverAnswerPreview();
+    const { container } = renderPanel({ selection: wholeChunks('c1', 'c3') });
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

@@ -1,6 +1,5 @@
 import { components, operations } from './types';
 import type { ReactNode } from 'react';
-import type { PopperProps } from '@mui/material';
 
 /**
  * Authentication type for user sessions
@@ -671,6 +670,7 @@ export type UnpackExplanation = components['schemas']['UnpackExplanation'];
 export interface TranscriptChunkText {
   id: string;
   text: string;
+  createdAt?: string;
 }
 
 export interface WidenedPassage {
@@ -716,26 +716,32 @@ export interface TranscriptSelection {
   selection: UnpackSelection;
   /** The highlighted text, without the timestamps between chunks. */
   text: string;
-  /** A copy of the browser's range, for placing the popover next to it. */
+  /** A copy of the browser's range. */
   range: Range;
 }
 
-/** The passage the Unpacker popover is about, and what to place the popover next to. */
-export interface UnpackTarget {
-  selection: UnpackSelection;
-  /** An element, or a virtual one wrapping the selected text (see MUI Popper's anchorEl). */
-  anchor: PopperProps['anchorEl'];
+/** sent: Private Chat took the transcript's place on screen. timedOut: the "sent" confirmation closed by itself. */
+export type UnpackCloseReason = 'escape' | 'closeButton' | 'sent' | 'timedOut';
+
+/** Where the "sent" confirmation shows: in the panel when Private Chat is beside the transcript, otherwise in Private Chat. */
+export type UnpackConfirmPlace = 'panel' | 'privateChat';
+
+/** A passage whose full description was sent to Private Chat. saidAt is when its first chunk was said. */
+export interface UnpackSent {
+  status: 'sent' | 'pending';
+  saidAt?: string;
 }
 
-/** tabOut: Tab or Shift+Tab moved past the popover's first or last control. */
-export type UnpackCloseReason = 'escape' | 'closeButton' | 'clickAway' | 'tabOut' | 'openPrivateChat';
+/** The passage the Unpacker panel is about. */
+export interface UnpackPick {
+  selection: UnpackSelection;
+  /** The chunks picked by tapping on a phone, in spoken order. Unset for a highlight. */
+  tappedIds?: string[];
+  /** Off for a keyboard highlight, which may still be growing when the panel opens. */
+  focusPanel: boolean;
+}
 
 export type UnpackSendState = { phase: 'idle' } | { phase: 'sending' } | { phase: 'done'; outcome: UnpackSendOutcome };
-
-export interface OpenUnpackTarget extends UnpackTarget {
-  /** The chunk a keyboard user opened the popover from; focus goes back to it on close. */
-  openedFrom?: HTMLElement;
-}
 
 /** The bot's answer to a catch-up, kept while the participant is off Private Chat and hasn't seen it. */
 export interface CatchUpNotice {

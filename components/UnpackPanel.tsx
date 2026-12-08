@@ -1,0 +1,360 @@
+import React, { FC, KeyboardEvent, PointerEvent, useEffect, useId, useRef, useState } from 'react';
+import { Close, Lock } from '@mui/icons-material';
+import { sendUnpackToPrivateChat, useUnpackPreview } from '../hooks/useUnpackPreview';
+import { useAutoClose } from '../hooks/useAutoClose';
+import { useBotName } from '../context/ConversationTypeContext';
+import {
+  TranscriptChunkText,
+  UnpackCloseReason,
+  UnpackConfirmPlace,
+  UnpackErrorReason,
+  UnpackSelection,
+  UnpackSendState,
+} from '../types.internal';
+import { formatTimeRange } from '../utils/catchUp';
+import {
+  isPassageTooLong,
+  passageChunkIds,
+  passageKey,
+  passageLimitNote,
+  previewOpening,
+  unpackErrorCopy,
+  widenSelection,
+  UNPACK_CONFIRMATION_CLOSE_MS,
+  UNPACK_MAX_PASSAGES,
+} from '../utils/unpackPassage';
+
+interface UnpackPanelProps {
+  conversationId: string;
+  /** The server checks it against the transcript channel, as it does when the page reads the transcript. */
+  transcriptPasscode?: string;
+  selection: UnpackSelection;
+  /** The transcript chunks on the page, in spoken order. */
+  chunks: TranscriptChunkText[];
+  confirmIn: UnpackConfirmPlace;
+  onSent: (status: 'sent' | 'pending') => void;
+  onClose: (reason: UnpackCloseReason) => void;
+  /** Defaults to true. Only read when the panel mounts. */
+  focusOnOpen?: boolean;
+}
+
+/** The preview's share of the transcript's height, in percent. */
+const PANEL_SIZE = { min: 25, max: 75, initial: 45, step: 5 };
+
+const labelClassName = 'text-[11px] font-bold uppercase tracking-[0.08em]';
+const closeButtonClassName =
+  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-[#4B5563] hover:bg-black/5';
+
+const clampSize = (size: number) => Math.min(PANEL_SIZE.max, Math.max(PANEL_SIZE.min, Math.round(size)));
+
+const ResizeHandle: FC<{ size: number; onResize: (size: number) => void }> = ({ size, onResize }) => {
+  const dragPointer = useRef<number | null>(null);
+
+  const sizeAt = (handle: HTMLElement, clientY: number) => {
+    const area = handle.parentElement?.parentElement?.getBoundingClientRect();
+    return area && area.height > 0 ? clampSize(((area.bottom - clientY) / area.height) * 100) : size;
+  };
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    dragPointer.current = event.pointerId;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (dragPointer.current !== event.pointerId) return;
+    onResize(sizeAt(event.currentTarget, event.clientY));
+  };
+
+  const endDrag = () => {
+    dragPointer.current = null;
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const next = {
+      ArrowUp: size + PANEL_SIZE.step,
+      ArrowDown: size - PANEL_SIZE.step,
+      Home: PANEL_SIZE.min,
+      End: PANEL_SIZE.max,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    onResize(clampSize(next));
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Resize transcript and preview"
+      aria-valuemin={PANEL_SIZE.min}
+      aria-valuemax={PANEL_SIZE.max}
+      aria-valuenow={size}
+      tabIndex={0}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onKeyDown={handleKeyDown}
+      className="flex h-4 shrink-0 cursor-row-resize touch-none items-center justify-center bg-[#EEF0FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#4845D2]"
+    >
+      <span aria-hidden="true" className="h-1 w-10 rounded-full bg-[#A5B4FC]" />
+    </div>
+  );
+};
+
+/** A bar that empties as an auto-closing message runs out of time. The message's text already says when it closes. */
+export const AutoCloseBar: FC<{ remainingFraction: number }> = ({ remainingFraction }) => (
+  <div aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-[#E0E7FF]">
+    <div className="h-full bg-[#4845D2]" style={{ width: `${remainingFraction * 100}%` }} />
+  </div>
+);
+
+const SentConfirmation: FC<{ pending: boolean; onClose: (reason: UnpackCloseReason) => void }> = ({ pending, onClose }) => {
+  const botName = useBotName();
+  const { remainingFraction, pauseHandlers } = useAutoClose(UNPACK_CONFIRMATION_CLOSE_MS, () => onClose('timedOut'));
+  return (
+    <div className="flex flex-col gap-2" {...pauseHandlers}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="m-0 text-[15px] font-bold">
+          {pending ? `${botName} is finishing your full description` : 'Full description sent to your Private Chat'}
+        </p>
+        <button
+          type="button"
+          aria-label="Close and restore the full transcript"
+          onClick={() => onClose('closeButton')}
+          className={closeButtonClassName}
+        >
+          <Close fontSize="small" aria-hidden="true" />
+        </button>
+      </div>
+      <p className="m-0 text-sm">
+        {pending ? 'It will appear in your Private Chat on the left.' : "It's open on the left."} Select another passage to
+        unpack it.
+      </p>
+      <p className="m-0 text-xs text-[#4B5563]">This panel closes in {UNPACK_CONFIRMATION_CLOSE_MS / 1000} seconds.</p>
+      <AutoCloseBar remainingFraction={remainingFraction} />
+    </div>
+  );
+};
+
+const LoadingLine: FC<{ botName: string }> = ({ botName }) => (
+  <div className="flex items-center gap-2">
+    <p className="m-0 text-[15px] text-[#4B5563]">{botName} is reading this</p>
+    <svg
+      data-testid="unpack-loading-dots"
+      className="w-6 h-3 shrink-0 fill-[#4B5563]"
+      viewBox="0 0 40 10"
+      aria-hidden="true"
+    >
+      <circle className="motion-safe:animate-bounce" cx="5" cy="5" r="4" />
+      <circle className="motion-safe:animate-bounce [animation-delay:-0.2s]" cx="20" cy="5" r="4" />
+      <circle className="motion-safe:animate-bounce [animation-delay:-0.4s]" cx="35" cy="5" r="4" />
+    </svg>
+  </div>
+);
+
+const passageCountLine = (chunks: TranscriptChunkText[], ids: string[]) => {
+  const count = `${ids.length} passages`;
+  const first = chunks.find(({ id }) => id === ids[0])?.createdAt;
+  const last = chunks.find(({ id }) => id === ids[ids.length - 1])?.createdAt;
+  const times = first && last ? formatTimeRange(new Date(first), new Date(last)) : '';
+  return times ? `${count} · ${times}` : count;
+};
+
+const UnpackPanelContent: FC<Omit<UnpackPanelProps, 'focusOnOpen'>> = ({
+  conversationId,
+  transcriptPasscode,
+  selection,
+  chunks,
+  confirmIn,
+  onSent,
+  onClose,
+}) => {
+  const botName = useBotName();
+  const titleId = useId();
+  const sendLabelId = useId();
+  const sendHintId = useId();
+  const previewRef = useRef<HTMLDivElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const [sendState, setSendState] = useState<UnpackSendState>({ phase: 'idle' });
+
+  const widened = widenSelection(chunks, selection);
+  const passageIds = passageChunkIds(chunks, widened?.range ?? selection);
+  const overLimit = passageIds.length > UNPACK_MAX_PASSAGES;
+  const tooLong = !!widened && isPassageTooLong(widened.quote);
+  const { state: preview, retry } = useUnpackPreview(
+    conversationId,
+    widened && !overLimit && !tooLong ? widened.range : null,
+    transcriptPasscode,
+  );
+
+  const passageError: UnpackErrorReason | null = !widened ? 'selectionBackwards' : tooLong ? 'selectionTooLong' : null;
+  const previewErrorCopy = passageError
+    ? unpackErrorCopy(passageError, botName)
+    : preview.status === 'error'
+      ? unpackErrorCopy(preview.reason, botName)
+      : null;
+  const sendOutcome = sendState.phase === 'done' ? sendState.outcome : null;
+  const sent = sendOutcome?.ok ? sendOutcome : null;
+  const confirmed = !!sent && confirmIn === 'panel';
+  const sendErrorCopy = sendOutcome && !sendOutcome.ok ? unpackErrorCopy(sendOutcome.reason, botName) : null;
+  const canSend =
+    !!widened && sendState.phase !== 'sending' && (previewErrorCopy?.canSend ?? true) && (sendErrorCopy?.canSend ?? true);
+
+  // The Send button is gone once sent, so focus would fall to the page unless it moves to what replaced it.
+  useEffect(() => {
+    if (!confirmed) return;
+    const active = document.activeElement;
+    const panel = statusRef.current?.closest('section');
+    if (active && active !== document.body && !panel?.contains(active)) return;
+    statusRef.current?.focus();
+  }, [confirmed]);
+
+  const handleSend = async () => {
+    if (!widened || !canSend) return;
+    setSendState({ phase: 'sending' });
+    const outcome = await sendUnpackToPrivateChat(conversationId, widened.range, transcriptPasscode);
+    setSendState({ phase: 'done', outcome });
+    if (!outcome.ok) return;
+    onSent(outcome.status);
+    if (confirmIn === 'privateChat') onClose('sent');
+  };
+
+  const handleRetry = () => {
+    retry();
+    previewRef.current?.focus();
+  };
+
+  const limitNote = passageLimitNote(botName);
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      data-unpack-panel
+      className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-white px-4 py-3 text-[#1F2937] focus:outline-none"
+    >
+      <div className={confirmed ? 'sr-only' : 'flex items-start justify-between gap-2'}>
+        <div className="flex flex-col gap-0.5">
+          <h2 id={titleId} className="m-0 text-[15px] font-bold">
+            Unpack this with {botName}
+          </h2>
+          {passageIds.length > 1 && !overLimit && (
+            <p className="m-0 text-xs text-[#4B5563]">{passageCountLine(chunks, passageIds)}</p>
+          )}
+        </div>
+        {!confirmed && (
+          <button
+            type="button"
+            aria-label="Close preview and restore the full transcript"
+            onClick={() => onClose('closeButton')}
+            className={closeButtonClassName}
+          >
+            <Close fontSize="small" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {!confirmed && (
+        <div ref={previewRef} aria-live="polite" tabIndex={-1} className="flex flex-col gap-1.5 focus:outline-none">
+          {overLimit ? (
+            <>
+              <p className="m-0 text-[15px] font-semibold">{limitNote.title}</p>
+              <p className="m-0 text-sm text-[#374151]">{limitNote.detail}</p>
+            </>
+          ) : (
+            <>
+              <span className={`${labelClassName} text-[#4845D2]`}>{botName}&apos;s explanation · Preview</span>
+              {previewErrorCopy ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="m-0 text-[15px] text-[#B91C1C]">{previewErrorCopy.message}</p>
+                  {previewErrorCopy.canRetry && !passageError && (
+                    <button
+                      type="button"
+                      onClick={handleRetry}
+                      className="rounded-lg border border-[#C7D2FE] bg-[#F5F3FF] px-3 py-1.5 text-sm font-semibold text-[#312E81] hover:bg-[#EDE9FE]"
+                    >
+                      Try again
+                    </button>
+                  )}
+                </div>
+              ) : preview.status === 'ready' ? (
+                <p className="m-0 text-[15px] leading-[1.55]">{previewOpening(preview.explanation.whatTheyreSaying)}</p>
+              ) : (
+                <LoadingLine botName={botName} />
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Stays on the page before sending, since screen readers skip a live region that arrives with its text. */}
+      <div ref={statusRef} role="status" tabIndex={-1} className="focus:outline-none">
+        {confirmed && <SentConfirmation pending={sent.status === 'pending'} onClose={onClose} />}
+      </div>
+
+      {!confirmed && !overLimit && (
+        <div className="flex flex-col gap-2">
+          {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */}
+          <button
+            type="button"
+            onClick={handleSend}
+            aria-disabled={!canSend}
+            aria-labelledby={sendLabelId}
+            aria-describedby={sendHintId}
+            className="flex flex-col gap-[3px] rounded-[10px] border-0 bg-[#4845D2] px-3.5 py-[11px] text-left text-white hover:bg-[#3B38B8] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+          >
+            <span id={sendLabelId} className="text-sm font-semibold">
+              Send full description to my Private Chat
+            </span>
+            <span id={sendHintId} className="flex items-center gap-1 text-xs text-[#E0E7FF]">
+              <Lock sx={{ fontSize: 13 }} aria-hidden="true" />
+              {sendState.phase === 'sending' ? 'Sending…' : 'Only you see it'}
+            </span>
+          </button>
+          {sendErrorCopy && (
+            <p role="alert" className="m-0 text-sm text-[#B91C1C]">
+              {sendErrorCopy.message}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};
+
+/**
+ * Berkie's preview of a transcript passage, in a resizable panel under the transcript. Mount it when a passage is
+ * picked and unmount it on close; it takes focus when it mounts.
+ */
+export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props }) => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(PANEL_SIZE.initial);
+  const onClose = props.onClose;
+  const focusOnOpenRef = useRef(focusOnOpen);
+
+  useEffect(() => {
+    if (focusOnOpenRef.current) {
+      rootRef.current?.querySelector<HTMLElement>('[data-unpack-panel]')?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    onClose('escape');
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      data-unpack-panel-root
+      onKeyDown={handleKeyDown}
+      className="flex min-h-0 shrink-0 flex-col border-t border-[#C7D2FE]"
+      style={{ flexBasis: `${size}%` }}
+    >
+      <ResizeHandle size={size} onResize={setSize} />
+      <UnpackPanelContent key={passageKey(props.selection)} {...props} />
+    </div>
+  );
+};

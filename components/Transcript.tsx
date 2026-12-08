@@ -11,15 +11,18 @@ import {
   Download,
   History,
 } from '@mui/icons-material';
-import { Dialog, Button, Tooltip } from '@mui/material';
+import { Dialog, Button, Tooltip, useMediaQuery } from '@mui/material';
 import { Socket } from 'socket.io-client';
 import {
-  OpenUnpackTarget,
   PseudonymousMessage,
   TranscriptCatchUp,
   TranscriptChunkText,
   TranscriptSelection,
   UnpackCloseReason,
+  UnpackConfirmPlace,
+  UnpackPick,
+  UnpackSelection,
+  UnpackSent,
 } from '../types.internal';
 import { Api, RetrieveData, SendData } from '../utils';
 import { trackFeatureUsage, trackConversationEvent } from '../utils/analytics';
@@ -32,7 +35,8 @@ import { normalizeAssistantPseudonym, parseMessageBody } from '../utils/Helpers'
 import { PRESENTATION_TEXT } from '../utils/presentationText';
 import { useBotName } from '../context/ConversationTypeContext';
 import { useTranscriptSelection } from '../hooks/useTranscriptSelection';
-import { UnpackPopover } from './UnpackPopover';
+import { UnpackPanel } from './UnpackPanel';
+import { nextTappedPassages, passageChunkIds, passageLimitNote, UNPACK_MAX_PASSAGES } from '../utils/unpackPassage';
 
 interface TranscriptProps {
   /** The time range to focus on in the transcript */
@@ -72,12 +76,16 @@ interface TranscriptProps {
    */
   onMessagesChange?: (messages: PseudonymousMessage[]) => void;
   /**
-   * Turns on the Unpacker: participants highlight a passage, or press Enter on a chunk, to ask the assistant
-   * about it. Leave unset when the event's unpacker feature is off. Ignored in the presentation view.
+   * Turns on the Unpacker: participants highlight a passage (tap one on a phone), or press Enter on a chunk, to
+   * ask the assistant about it. Leave unset when the event's unpacker feature is off. Ignored in the presentation view.
    */
   unpack?: {
-    /** Leave out when Private Chat is already on screen beside the transcript. */
+    /** Opens Private Chat from the catch-up banner. Leave out when Private Chat is already on screen. */
     onOpenPrivateChat?: () => void;
+    /** Called once a passage's full description is sent to Private Chat. */
+    onSent?: (sent: UnpackSent) => void;
+    /** Where the "sent" confirmation shows. Defaults to the panel. */
+    confirmIn?: UnpackConfirmPlace;
     /** Shows Catch me up in the header. */
     catchUp?: TranscriptCatchUp;
   };
@@ -105,11 +113,11 @@ const nextChunkIndex = (key: string, index: number, count: number): number | nul
   return key in targets ? Math.max(0, Math.min(targets[key], count - 1)) : null;
 };
 
-/** Popper reads this rect on every update, so the popover follows the passage as the transcript scrolls. */
-const anchorForRange = (range: Range) => ({
-  contextElement: range.startContainer.parentElement ?? undefined,
-  getBoundingClientRect: () => range.getBoundingClientRect(),
-});
+// Matches Tailwind's lg breakpoint, where the page puts the transcript beside the chat instead of in its own tab.
+const PHONE_WIDTH_QUERY = '(max-width: 1023.98px)';
+
+// A finger that moves further than this between press and release was scrolling, not tapping.
+const TAP_MOVE_TOLERANCE_PX = 10;
 
 export function Transcript(props: TranscriptProps) {
   const botName = useBotName();
@@ -134,10 +142,12 @@ export function Transcript(props: TranscriptProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const unpackEnabled = !!props.unpack && !props.presentation;
   const catchUp = unpackEnabled ? props.unpack?.catchUp : undefined;
-  const [unpackTarget, setUnpackTarget] = useState<OpenUnpackTarget | null>(null);
+  const [unpackPick, setUnpackPick] = useState<UnpackPick | null>(null);
   const unpackOpenRef = useRef(false);
-  unpackOpenRef.current = !!unpackTarget;
-  const [unpackTipDismissed, setUnpackTipDismissed] = useState(false);
+  unpackOpenRef.current = !!unpackPick;
+  const [passageLimitShown, setPassageLimitShown] = useState(false);
+  const isPhone = useMediaQuery(PHONE_WIDTH_QUERY, { noSsr: true });
+  const pressRef = useRef<{ x: number; y: number } | null>(null);
   // The one chunk Tab reaches; the arrow keys move between the rest.
   const [activeChunkId, setActiveChunkId] = useState<string | null>(null);
   const unpackHintId = useId();
@@ -255,50 +265,70 @@ export function Transcript(props: TranscriptProps) {
   }, [isInManualScrollMode, props.conversationId, manualScrollDuration, autoScrollDuration]);
 
   const chunkTexts = useMemo<TranscriptChunkText[]>(
-    () => messages.filter((message) => message.id).map((message) => ({ id: message.id!, text: chunkText(message) })),
+    () =>
+      messages
+        .filter((message) => message.id)
+        .map((message) => ({ id: message.id!, text: chunkText(message), createdAt: message.createdAt })),
     [messages],
   );
 
-  const handleTranscriptSelection = useCallback(({ selection, range }: TranscriptSelection) => {
-    setUnpackTarget({ selection, anchor: anchorForRange(range) });
+  const handleTranscriptSelection = useCallback((selection: TranscriptSelection, via: 'pointer' | 'keyboard') => {
+    setPassageLimitShown(false);
+    setUnpackPick({ selection: selection.selection, focusPanel: via === 'pointer' });
   }, []);
-  useTranscriptSelection(messagesContainerRef, unpackEnabled && isOpen, handleTranscriptSelection);
+  useTranscriptSelection(messagesContainerRef, unpackEnabled && isOpen && !isPhone, handleTranscriptSelection);
+
+  const closeUnpackQuietly = () => {
+    setUnpackPick(null);
+    setPassageLimitShown(false);
+  };
 
   useEffect(() => {
-    if (!isOpen) setUnpackTarget(null);
+    if (!isOpen) closeUnpackQuietly();
   }, [isOpen]);
 
   useEffect(() => {
-    if (!unpackTarget) return;
+    if (!unpackPick) return;
     const ids = new Set(chunkTexts.map(({ id }) => id));
-    const { startMessageId, endMessageId } = unpackTarget.selection;
-    if (!ids.has(startMessageId) || !ids.has(endMessageId)) setUnpackTarget(null);
-  }, [chunkTexts, unpackTarget]);
+    const { startMessageId, endMessageId } = unpackPick.selection;
+    if (!ids.has(startMessageId) || !ids.has(endMessageId)) closeUnpackQuietly();
+  }, [chunkTexts, unpackPick]);
 
-  // On narrow screens the page hides the transcript with display: none when another tab opens, and the
-  // popover, which lives outside it, would otherwise jump to the corner of the page.
-  const hasUnpackTarget = !!unpackTarget;
+  // On narrow screens the page hides the transcript with display: none when another tab opens.
+  const hasUnpackPick = !!unpackPick;
   useEffect(() => {
     const root = rootRef.current;
-    if (!hasUnpackTarget || !root || typeof ResizeObserver === 'undefined') return;
+    if (!hasUnpackPick || !root || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry && entry.contentRect.width === 0 && entry.contentRect.height === 0) setUnpackTarget(null);
+      if (entry && entry.contentRect.width === 0 && entry.contentRect.height === 0) closeUnpackQuietly();
     });
     observer.observe(root);
     return () => observer.disconnect();
-  }, [hasUnpackTarget]);
+  }, [hasUnpackPick]);
 
   const followingLiveAtUnpackOpenRef = useRef(false);
   useEffect(() => {
     const container = messagesContainerRef.current;
-    if (hasUnpackTarget) {
+    if (hasUnpackPick) {
       followingLiveAtUnpackOpenRef.current = !!container && checkIsAtBottom(container);
       return;
     }
     if (!followingLiveAtUnpackOpenRef.current) return;
     followingLiveAtUnpackOpenRef.current = false;
     scrollToBottom();
-  }, [hasUnpackTarget]);
+  }, [hasUnpackPick]);
+
+  const jumpToLatest = () => {
+    followingLiveAtUnpackOpenRef.current = true;
+    scrollToBottom();
+  };
+
+  const selectedChunkIds = useMemo(
+    () => (unpackPick ? passageChunkIds(chunkTexts, unpackPick.selection) : []),
+    [chunkTexts, unpackPick],
+  );
+  const pickedTooMany = selectedChunkIds.length > UNPACK_MAX_PASSAGES;
+  const shownChunkIds = pickedTooMany ? [] : selectedChunkIds;
 
   const chunkElement = (id: string) => document.getElementById(`transcript-message-${id}`);
   const unpackableChunkIds = useMemo(
@@ -310,14 +340,28 @@ export function Transcript(props: TranscriptProps) {
       ? activeChunkId
       : (unpackableChunkIds[unpackableChunkIds.length - 1] ?? null);
 
-  const openUnpackForChunk = (message: PseudonymousMessage, element: HTMLElement) => {
-    const id = message.id!;
-    setUnpackTarget({
-      selection: { startMessageId: id, startOffset: 0, endMessageId: id, endOffset: chunkText(message).length },
-      anchor: element,
-      openedFrom: element,
-    });
+  const wholeChunks = (ids: string[]): UnpackSelection => {
+    const last = ids[ids.length - 1];
+    const lastText = chunkTexts.find(({ id }) => id === last)?.text ?? '';
+    return { startMessageId: ids[0], startOffset: 0, endMessageId: last, endOffset: lastText.length };
   };
+
+  const openUnpackForChunk = (id: string) => {
+    setPassageLimitShown(false);
+    setUnpackPick({ selection: wholeChunks([id]), focusPanel: true });
+  };
+
+  const tapChunk = (id: string) => {
+    const { ids, overLimit } = nextTappedPassages(unpackPick?.tappedIds ?? [], id, unpackableChunkIds);
+    setPassageLimitShown(overLimit);
+    if (ids.length === 0) {
+      setUnpackPick(null);
+      return;
+    }
+    setUnpackPick({ selection: wholeChunks(ids), tappedIds: ids, focusPanel: true });
+  };
+
+  const pickChunk = (id: string) => (isPhone ? tapChunk(id) : openUnpackForChunk(id));
 
   const focusChunk = (id: string) => {
     setActiveChunkId(id);
@@ -335,27 +379,52 @@ export function Transcript(props: TranscriptProps) {
       focusChunk(unpackableChunkIds[next]);
       return;
     }
+    if (event.key === 'Escape' && unpackPick) {
+      event.preventDefault();
+      closeUnpack('escape');
+      return;
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    openUnpackForChunk(message, event.currentTarget);
+    pickChunk(message.id!);
   };
 
-  // Screen readers in browse mode send a click with no mouse button count instead of the Enter key. A real
-  // click (detail of 1 or more) is left alone, since mouse users unpack by highlighting.
+  const handleChunkPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    pressRef.current = { x: event.clientX, y: event.clientY };
+  };
+
+  // Screen readers in browse mode send a click with no mouse button count instead of the Enter key. On a wide
+  // screen a real click is left alone, since mouse users unpack by highlighting.
   const handleChunkClick = (event: React.MouseEvent<HTMLDivElement>, message: PseudonymousMessage) => {
-    if (event.detail !== 0) return;
-    openUnpackForChunk(message, event.currentTarget);
+    const press = pressRef.current;
+    pressRef.current = null;
+    if (event.detail === 0) {
+      pickChunk(message.id!);
+      return;
+    }
+    if (!isPhone) return;
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > TAP_MOVE_TOLERANCE_PX) return;
+    tapChunk(message.id!);
   };
 
   const closeUnpack = (reason: UnpackCloseReason) => {
-    // A click elsewhere, or opening Private Chat, already chose where focus goes next.
-    if (reason !== 'clickAway' && reason !== 'openPrivateChat' && unpackTarget) {
-      const chunk = unpackTarget.openedFrom ?? chunkElement(unpackTarget.selection.startMessageId);
-      setActiveChunkId(unpackTarget.selection.startMessageId);
-      chunk?.focus();
+    const firstId = selectedChunkIds[0] ?? unpackPick?.selection.startMessageId;
+    const active = document.activeElement;
+    const focusInPanel = !active || active === document.body || !!active.closest('[data-unpack-panel-root]');
+    // Once sent, Private Chat replaced the transcript; a confirmation that timed out only takes focus it had.
+    if (firstId && reason !== 'sent' && (reason !== 'timedOut' || focusInPanel)) {
+      setActiveChunkId(firstId);
+      chunkElement(firstId)?.focus();
     }
-    setUnpackTarget(null);
+    closeUnpackQuietly();
   };
+
+  const handleUnpackSent = (status: UnpackSent['status']) => {
+    const saidAt = messages.find(({ id }) => id === selectedChunkIds[0])?.createdAt;
+    props.unpack?.onSent?.({ status, saidAt });
+  };
+
+  const limitNote = passageLimitNote(botName);
 
   // Recording indicator component
   const RecordingIndicator = ({ size = 'w-3 h-3' }: { size?: string }) => (
@@ -492,7 +561,7 @@ export function Transcript(props: TranscriptProps) {
   const handleScroll = useCallback(() => {
     const container = messagesContainerRef.current;
     if (!container || !isOpen) return;
-    // Holding the view still for the Unpacker popover moves scrollTop, but the reader didn't scroll.
+    // Holding the view still for the Unpacker panel moves scrollTop, but the reader didn't scroll.
     if (unpackOpenRef.current) return;
 
     const currentlyAtBottom = checkIsAtBottom(container);
@@ -695,7 +764,7 @@ export function Transcript(props: TranscriptProps) {
         const container = messagesContainerRef.current;
         if (container) {
           const wasAtBottom = Math.abs(container.scrollTop) < 5;
-          // The Unpacker popover is pinned to its passage, so a passage pushed up by new chunks drags it along.
+          // Auto-scroll pauses while the Unpacker panel is open, so the picked passages stay where the reader left them.
           if (!wasAtBottom || unpackOpenRef.current) {
             // Save scroll state to restore after render
             preserveScrollRef.current = {
@@ -767,6 +836,11 @@ export function Transcript(props: TranscriptProps) {
               <div className="flex items-center gap-3">
                 <RecordingIndicator />
                 <h2 className="text-xl font-semibold tracking-wide">LIVE TRANSCRIPT</h2>
+                {unpackEnabled && isPhone && unpackPick && (
+                  <span className="text-xs font-semibold text-[#C7D2FE]">
+                    {passageLimitShown ? 'Selecting' : 'Auto-scroll paused'}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {catchUp && <CatchUpButton catchUp={catchUp} />}
@@ -886,82 +960,103 @@ export function Transcript(props: TranscriptProps) {
         />
       )}
 
-      {unpackEnabled && isOpen && !unpackTipDismissed && (
-        <div className="mx-4 mt-3 flex flex-shrink-0 items-center justify-between gap-3 rounded-lg bg-[#EEF0FF] px-3.5 py-2.5 text-[13px] text-[#312E81]">
-          <p className="m-0 flex items-center gap-2">
-            <span aria-hidden="true">💡</span>
-            <span>Lost the thread? Select any passage and {botName} will unpack it while you keep listening.</span>
-          </p>
-          <button
-            type="button"
-            aria-label="Dismiss tip"
-            onClick={() => setUnpackTipDismissed(true)}
-            className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-[#312E81] hover:bg-black/5"
-          >
-            <Close fontSize="small" aria-hidden="true" />
-          </button>
-        </div>
+      {unpackEnabled && isOpen && !unpackPick && (
+        <p className="mx-4 mt-3 mb-0 flex-shrink-0 rounded-lg bg-[#EEF0FF] px-3.5 py-2.5 text-[13px] text-[#312E81]">
+          {isPhone ? 'Tap' : 'Select'} any passage and {botName} will unpack it while you keep listening.
+        </p>
       )}
 
       {/* Messages */}
       {/* Scroll anchoring is off because new chunks are inserted at the bottom, and the browser would push the
           view up instead of following them. preserveScrollRef keeps the reader's place when scrolled up. */}
       {isOpen && (
-        <div
-          ref={messagesContainerRef}
-          className="flex-1 overflow-y-auto overflow-x-hidden p-4 flex flex-col-reverse min-h-0 [overflow-anchor:none] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-nx-scroll-track [&::-webkit-scrollbar-thumb]:bg-nx-scroll-thumb [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:hover:bg-nx-scroll-thumb-hover"
-        >
-          <div ref={topRef} />
-          {/* Browsers select text in page order, so chunks stay oldest first inside this one wrapper. The
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={messagesContainerRef}
+            className="flex-1 overflow-y-auto overflow-x-hidden p-4 flex flex-col-reverse min-h-0 [overflow-anchor:none] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-nx-scroll-track [&::-webkit-scrollbar-thumb]:bg-nx-scroll-thumb [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:hover:bg-nx-scroll-thumb-hover"
+          >
+            <div ref={topRef} />
+            {/* Browsers select text in page order, so chunks stay oldest first inside this one wrapper. The
               container's flex-col-reverse then only pins the wrapper to the bottom. */}
-          <div>
-            {messages.map((message, i) => {
-              const isBot = message.fromAgent;
-              const canUnpack = unpackEnabled && !!message.id && isUnpackableText(chunkText(message));
+            <div>
+              {messages.map((message, i) => {
+                const isBot = message.fromAgent;
+                const canUnpack = unpackEnabled && !!message.id && isUnpackableText(chunkText(message));
+                const isPicked = !!message.id && shownChunkIds.includes(message.id);
+                const isFirstPicked = isPicked && message.id === shownChunkIds[0];
+                const isLastPicked = isPicked && message.id === shownChunkIds[shownChunkIds.length - 1];
 
-              return (
-                <div
-                  id={`transcript-message-${message.id}`}
-                  data-message-id={message.id}
-                  key={message.id || `message-${i}`}
-                  className={`mb-4 ${focusedMessageIds.includes(message.id!) ? 'bg-nx-focus-row dark:shadow-[inset_4px_0_0_var(--nx-border-interactive)]' : ''} ${canUnpack ? 'rounded cursor-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white' : ''}`}
-                  {...(canUnpack && {
-                    tabIndex: message.id === tabStopChunkId ? 0 : -1,
-                    role: 'button',
-                    'aria-haspopup': 'dialog' as const,
-                    'aria-expanded': !!unpackTarget?.openedFrom && unpackTarget.selection.startMessageId === message.id,
-                    'aria-describedby': unpackHintId,
-                    onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => handleChunkKeyDown(event, message),
-                    onClick: (event: React.MouseEvent<HTMLDivElement>) => handleChunkClick(event, message),
-                    onFocus: () => setActiveChunkId(message.id!),
-                  })}
-                >
-                  <div
-                    className="flex items-center gap-2 text-gray-300 text-sm mb-1"
-                    style={props.presentation ? PRESENTATION_TEXT.meta : undefined}
-                  >
-                    <span>{message.createdAt ? formatTime(new Date(message.createdAt)) : ''}</span>
-                    {isBot && (
-                      <span
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-semibold"
-                        style={{ backgroundColor: botBadgeBackground, color: 'var(--nx-transcript-badge-fg)' }}
+                return (
+                  <React.Fragment key={message.id || `message-${i}`}>
+                    <div
+                      id={`transcript-message-${message.id}`}
+                      data-message-id={message.id}
+                      className={`mb-4 ${focusedMessageIds.includes(message.id!) ? 'bg-nx-focus-row dark:shadow-[inset_4px_0_0_var(--nx-border-interactive)]' : ''} ${isPicked ? 'bg-white/10 shadow-[inset_3px_0_0_#A5B4FC]' : ''} ${canUnpack ? `rounded ${isPhone ? 'cursor-pointer' : 'cursor-text'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white` : ''}`}
+                      {...(canUnpack && {
+                        tabIndex: message.id === tabStopChunkId ? 0 : -1,
+                        role: 'button',
+                        'aria-pressed': isPicked,
+                        'aria-describedby': unpackHintId,
+                        onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => handleChunkKeyDown(event, message),
+                        onPointerDown: handleChunkPointerDown,
+                        onClick: (event: React.MouseEvent<HTMLDivElement>) => handleChunkClick(event, message),
+                        onFocus: () => setActiveChunkId(message.id!),
+                      })}
+                    >
+                      <div
+                        className="flex items-center gap-2 text-gray-300 text-sm mb-1"
+                        style={props.presentation ? PRESENTATION_TEXT.meta : undefined}
                       >
-                        <BotIcon size={12} color="var(--nx-transcript-badge-fg)" />
-                        {normalizeAssistantPseudonym(message, botName)}
-                      </span>
+                        <span>{message.createdAt ? formatTime(new Date(message.createdAt)) : ''}</span>
+                        {isFirstPicked && (
+                          <span className="rounded-full bg-[#4845D2] px-2 py-0.5 text-xs font-semibold text-white">
+                            {shownChunkIds.length > 1
+                              ? `Unpacking ${shownChunkIds.length} passages below`
+                              : 'Unpacking below'}
+                          </span>
+                        )}
+                        {isBot && (
+                          <span
+                            className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-semibold"
+                            style={{ backgroundColor: botBadgeBackground, color: 'var(--nx-transcript-badge-fg)' }}
+                          >
+                            <BotIcon size={12} color="var(--nx-transcript-badge-fg)" />
+                            {normalizeAssistantPseudonym(message, botName)}
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        data-chunk-text
+                        className="text-white text-base dark:text-nx-text"
+                        style={props.presentation ? PRESENTATION_TEXT.message : undefined}
+                      >
+                        {chunkText(message)}
+                      </p>
+                    </div>
+                    {isPhone && isLastPicked && (
+                      <div role="status" className="mb-4">
+                        {passageLimitShown && (
+                          <div className="rounded-lg bg-[#EEF0FF] px-3.5 py-2.5 text-[#312E81]">
+                            <p className="m-0 text-sm font-semibold">{limitNote.title}</p>
+                            <p className="m-0 text-[13px]">{limitNote.detail}</p>
+                          </div>
+                        )}
+                      </div>
                     )}
-                  </div>
-                  <p
-                    data-chunk-text
-                    className="text-white text-base dark:text-nx-text"
-                    style={props.presentation ? PRESENTATION_TEXT.message : undefined}
-                  >
-                    {chunkText(message)}
-                  </p>
-                </div>
-              );
-            })}
+                  </React.Fragment>
+                );
+              })}
+            </div>
           </div>
+          {unpackPick && (
+            <button
+              type="button"
+              onClick={jumpToLatest}
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border-0 bg-[#4845D2] px-3.5 py-1.5 text-sm font-semibold text-white shadow-md hover:bg-[#3B38B8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              Jump to latest
+            </button>
+          )}
         </div>
       )}
 
@@ -970,15 +1065,18 @@ export function Transcript(props: TranscriptProps) {
           <span id={unpackHintId} hidden>
             Press Enter to unpack this with {botName}. Use the arrow keys to move between passages.
           </span>
-          <UnpackPopover
-            conversationId={props.conversationId}
-            transcriptPasscode={props.transcriptPasscode}
-            target={unpackTarget}
-            chunks={chunkTexts}
-            onClose={closeUnpack}
-            onOpenPrivateChat={props.unpack?.onOpenPrivateChat}
-            focusOnOpen={!!unpackTarget?.openedFrom}
-          />
+          {isOpen && unpackPick && (
+            <UnpackPanel
+              conversationId={props.conversationId}
+              transcriptPasscode={props.transcriptPasscode}
+              selection={unpackPick.selection}
+              chunks={chunkTexts}
+              confirmIn={props.unpack?.confirmIn ?? 'panel'}
+              focusOnOpen={unpackPick.focusPanel}
+              onSent={handleUnpackSent}
+              onClose={closeUnpack}
+            />
+          )}
         </>
       )}
 

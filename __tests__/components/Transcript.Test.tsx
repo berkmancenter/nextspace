@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { axe } from 'jest-axe';
 import userEvent from '@testing-library/user-event';
 import { Transcript } from '../../components/Transcript';
 import { KEYBOARD_SELECTION_SETTLE_MS } from '../../hooks/useTranscriptSelection';
@@ -77,8 +78,6 @@ describe('Transcript', () => {
 
   beforeAll(() => {
     Element.prototype.scrollIntoView = jest.fn();
-    // jsdom has no layout, so it leaves this out; the Unpacker popover is placed next to the selected text.
-    Range.prototype.getBoundingClientRect = jest.fn(() => document.body.getBoundingClientRect());
   });
 
   beforeEach(() => {
@@ -101,7 +100,7 @@ describe('Transcript', () => {
 
   const setupUser = () => userEvent.setup();
 
-  // Fake timers skip the wait while a keyboard selection holds still. Timers the popover starts on the fake
+  // Fake timers skip the wait while a keyboard selection holds still. Timers the preview starts on the fake
   // clock, such as its preview request, run before real timers come back, or they would never fire.
   const settleSelection = () => {
     jest.useFakeTimers();
@@ -1965,28 +1964,103 @@ describe('Transcript', () => {
 
     afterEach(() => window.getSelection()?.removeAllRanges());
 
-    const TIP = 'Lost the thread? Select any passage and Berkie will unpack it while you keep listening.';
+    const phoneMessages = [
+      {
+        id: 'p1',
+        channels: ['transcript'],
+        createdAt: '2025-10-17T13:50:40Z',
+        body: 'These particles also have heavier cousins.',
+      },
+      {
+        id: 'p2',
+        channels: ['transcript'],
+        createdAt: '2025-10-17T13:51:00Z',
+        body: 'It interacts only with left-handed matter.',
+      },
+      {
+        id: 'p3',
+        channels: ['transcript'],
+        createdAt: '2025-10-17T13:51:40Z',
+        body: 'Each force has its own kind of charge.',
+      },
+      { id: 'p4', channels: ['transcript'], createdAt: '2025-10-17T13:52:10Z', body: 'Color charge comes in three types.' },
+    ];
 
-    it('shows a tip about selecting passages, above the scrolling chunks', async () => {
+    // The page switches to tap-to-select below 1024 pixels; jsdom has no matchMedia, so tests say which width it is.
+    const mockScreenWidth = ({ phone }: { phone: boolean }) => {
+      window.matchMedia = jest.fn((query: string) => ({
+        matches: phone && query.includes('max-width'),
+        media: query,
+        onchange: null,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      })) as unknown as typeof window.matchMedia;
+    };
+
+    const HINT = 'Select any passage and Berkie will unpack it while you keep listening.';
+    const PANEL = 'Unpack this with Berkie';
+    const CLOSE_PANEL = 'Close preview and restore the full transcript';
+
+    const chunkElement = (body: string) => screen.getByText(body).closest('[data-message-id]') as HTMLElement;
+    const panel = () => screen.queryByRole('region', { name: PANEL });
+
+    const highlight = (body: string, from: string, to: string) => {
+      const text = screen.getByText(body).firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, body.indexOf(from));
+      range.setEnd(text, body.indexOf(to));
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      settleSelection();
+    };
+
+    // jsdom has no PointerEvent, and a plain Event carries no button or position.
+    const pointer = (target: Element, type: string, init: MouseEventInit = {}) =>
+      fireEvent(target, new MouseEvent(type, { bubbles: true, button: 0, ...init }));
+
+    const highlightWithMouse = (body: string, from: string, to: string) => {
+      const text = screen.getByText(body).firstChild as Text;
+      pointer(text.parentElement!, 'pointerdown');
+      const range = document.createRange();
+      range.setStart(text, body.indexOf(from));
+      range.setEnd(text, body.indexOf(to));
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      pointer(document.body, 'pointerup');
+    };
+
+    const respondToSend = (status = 'sent') =>
+      (SendData as jest.Mock).mockImplementation((url: string) =>
+        url.endsWith('/send') ? Promise.resolve({ askId: 'ask-1', status }) : new Promise(() => {}),
+      );
+
+    const openWithKeyboard = async (user: ReturnType<typeof setupUser>, body: string) => {
+      chunkElement(body).focus();
+      await user.keyboard('{Enter}');
+    };
+
+    it('shows a hint about selecting passages, above the scrolling chunks, with no way to dismiss it', async () => {
       render(<Transcript {...baseProps} unpack={{}} />);
       const chunk = (await screen.findByText(unpackMessages[0].body)).closest('[data-message-id]')!;
       const scrollingList = chunk.parentElement!.parentElement!;
 
-      const tip = screen.getByText(TIP);
+      const hint = screen.getByText(HINT);
 
-      expect(tip).toBeInTheDocument();
-      expect(screen.getByText('💡')).toHaveAttribute('aria-hidden', 'true');
-      expect(scrollingList.contains(tip)).toBe(false);
+      expect(scrollingList.contains(hint)).toBe(false);
+      expect(screen.queryByRole('button', { name: 'Dismiss tip' })).not.toBeInTheDocument();
     });
 
-    it('hides the tip once dismissed', async () => {
+    it('hides the hint while the preview is open', async () => {
       const user = setupUser();
       render(<Transcript {...baseProps} unpack={{}} />);
-      await screen.findByText(TIP);
+      await screen.findByText(unpackMessages[1].body);
 
-      await user.click(screen.getByRole('button', { name: 'Dismiss tip' }));
+      await openWithKeyboard(user, unpackMessages[1].body);
 
-      expect(screen.queryByText(TIP)).not.toBeInTheDocument();
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     });
 
     it('lets a keyboard user Tab to a chunk, press Enter to unpack the whole chunk, and Escape to close', async () => {
@@ -1995,32 +2069,55 @@ describe('Transcript', () => {
       const chunk = (await screen.findByText(unpackMessages[1].body)).closest('[data-message-id]') as HTMLElement;
 
       chunk.focus();
-      expect(chunk).toHaveFocus();
       expect(chunk).toHaveAttribute('role', 'button');
+      expect(chunk).toHaveAttribute('aria-pressed', 'false');
       expect(chunk).toHaveAccessibleDescription(
         'Press Enter to unpack this with Berkie. Use the arrow keys to move between passages.',
       );
       await user.keyboard('{Enter}');
 
-      const dialog = screen.getByRole('dialog', { name: 'Unpack this with Berkie' });
-      expect(dialog).toHaveFocus();
-      expect(screen.getByText('"Precedential weight concentrates in a few circuits."')).toBeInTheDocument();
-      expect(chunk).toHaveAttribute('aria-expanded', 'true');
+      expect(panel()).toHaveFocus();
+      expect(chunk).toHaveAttribute('aria-pressed', 'true');
+      expect(within(chunk).getByText('Unpacking below')).toBeInTheDocument();
 
       await user.keyboard('{Escape}');
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(panel()).not.toBeInTheDocument();
       expect(chunk).toHaveFocus();
+      expect(within(chunk).queryByText('Unpacking below')).not.toBeInTheDocument();
     });
 
-    const chunkElement = (body: string) => screen.getByText(body).closest('[data-message-id]') as HTMLElement;
+    it('closes from a chunk with Escape too', async () => {
+      const user = setupUser();
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+
+      chunkElement(unpackMessages[1].body).focus();
+      await user.keyboard('{Escape}');
+
+      expect(panel()).not.toBeInTheDocument();
+    });
+
+    it('puts the preview under the transcript, and gives the transcript its room back on close', async () => {
+      const user = setupUser();
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      const scrollingList = chunkElement(unpackMessages[1].body).parentElement!.parentElement!;
+
+      await openWithKeyboard(user, unpackMessages[1].body);
+
+      expect(scrollingList.compareDocumentPosition(panel()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.getByRole('separator', { name: 'Resize transcript and preview' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: CLOSE_PANEL }));
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+    });
 
     it('makes the transcript one Tab stop, starting at the newest chunk', async () => {
       const user = setupUser();
       render(<Transcript {...baseProps} unpack={{}} hideToggle />);
       await screen.findByText(unpackMessages[0].body);
 
-      await user.tab();
       await user.tab();
 
       expect(chunkElement(unpackMessages[1].body)).toHaveFocus();
@@ -2073,46 +2170,94 @@ describe('Transcript', () => {
       expect(chunkElement(unpackMessages[1].body)).toHaveFocus();
     });
 
-    it('opens the popover when a screen reader activates a chunk', async () => {
+    it('opens the preview when a screen reader activates a chunk', async () => {
       render(<Transcript {...baseProps} unpack={{}} />);
       await screen.findByText(unpackMessages[1].body);
 
       fireEvent.click(chunkElement(unpackMessages[1].body), { detail: 0 });
 
-      expect(screen.getByRole('dialog', { name: 'Unpack this with Berkie' })).toBeInTheDocument();
+      expect(panel()).toBeInTheDocument();
     });
 
-    it('does not open the popover for a mouse click on a chunk', async () => {
+    it('does not open the preview for a mouse click on a chunk on a wide screen', async () => {
       render(<Transcript {...baseProps} unpack={{}} />);
       await screen.findByText(unpackMessages[1].body);
 
       fireEvent.click(chunkElement(unpackMessages[1].body), { detail: 1 });
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(panel()).not.toBeInTheDocument();
     });
 
-    const highlight = (body: string, from: string, to: string) => {
-      const text = screen.getByText(body).firstChild as Text;
+    it('opens the preview with focus on it when text is highlighted with the mouse', async () => {
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[0].body);
+
+      highlightWithMouse(unpackMessages[0].body, 'Caselaw', '.');
+
+      expect(panel()).toHaveFocus();
+      expect(within(chunkElement(unpackMessages[0].body)).getByText('Unpacking below')).toBeInTheDocument();
+    });
+
+    it('leaves focus in the transcript when a keyboard selection opens the preview, so the selection can keep growing', async () => {
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[0].body);
+      chunkElement(unpackMessages[0].body).focus();
+
+      highlight(unpackMessages[0].body, 'Caselaw', '.');
+
+      expect(panel()).toBeInTheDocument();
+      expect(chunkElement(unpackMessages[0].body)).toHaveFocus();
+    });
+
+    it('labels the first of two highlighted passages and counts them in the preview', async () => {
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[0].body);
+      const start = screen.getByText(unpackMessages[0].body).firstChild as Text;
+      const end = screen.getByText(unpackMessages[1].body).firstChild as Text;
       const range = document.createRange();
-      range.setStart(text, body.indexOf(from));
-      range.setEnd(text, body.indexOf(to));
+      range.setStart(start, unpackMessages[0].body.indexOf('Caselaw'));
+      range.setEnd(end, unpackMessages[1].body.indexOf('few'));
       window.getSelection()!.removeAllRanges();
       window.getSelection()!.addRange(range);
-      settleSelection();
-    };
 
-    it('puts focus on the passage when a popover opened by highlighting is closed', async () => {
+      settleSelection();
+
+      expect(within(chunkElement(unpackMessages[0].body)).getByText('Unpacking 2 passages below')).toBeInTheDocument();
+      expect(within(panel()!).getByText(/^2 passages · /)).toBeInTheDocument();
+    });
+
+    it('explains the passage limit in the preview when a highlight covers more than 2 passages', async () => {
+      (RetrieveData as jest.Mock).mockImplementation((url: string) =>
+        Promise.resolve(url.startsWith('messages/') ? phoneMessages : { transcript: { status: 'active' } }),
+      );
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(phoneMessages[0].body);
+      const start = screen.getByText(phoneMessages[0].body).firstChild as Text;
+      const end = screen.getByText(phoneMessages[2].body).firstChild as Text;
+      const range = document.createRange();
+      range.setStart(start, 0);
+      range.setEnd(end, 5);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+
+      settleSelection();
+
+      expect(within(panel()!).getByText('Berkie can unpack up to 2 passages at a time.')).toBeInTheDocument();
+      expect(screen.queryByText(/Unpacking/)).not.toBeInTheDocument();
+    });
+
+    it('puts focus on the passage when a preview opened by highlighting is closed', async () => {
       const user = setupUser();
       render(<Transcript {...baseProps} unpack={{}} />);
       await screen.findByText(unpackMessages[0].body);
       highlight(unpackMessages[0].body, 'Caselaw', '.');
 
-      await user.click(screen.getByRole('button', { name: 'Close' }));
+      await user.click(screen.getByRole('button', { name: CLOSE_PANEL }));
 
       expect(chunkElement(unpackMessages[0].body)).toHaveFocus();
     });
 
-    it('closes the popover when its passage leaves the transcript', async () => {
+    it('closes the preview when its passage leaves the transcript', async () => {
       render(<Transcript {...baseProps} unpack={{}} />);
       await screen.findByText(unpackMessages[0].body);
       highlight(unpackMessages[0].body, 'Caselaw', '.');
@@ -2120,10 +2265,10 @@ describe('Transcript', () => {
 
       act(() => statusHandler({ status: 'deleted' }));
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(panel()).not.toBeInTheDocument();
     });
 
-    it('closes the popover when the transcript is hidden, such as by switching tabs on a phone', async () => {
+    it('closes the preview when the transcript is hidden, such as by switching tabs on a phone', async () => {
       let reportResize: ResizeObserverCallback = () => {};
       const originalResizeObserver = global.ResizeObserver;
       global.ResizeObserver = jest.fn((callback: ResizeObserverCallback) => {
@@ -2137,13 +2282,13 @@ describe('Transcript', () => {
 
         act(() => reportResize([{ contentRect: { width: 0, height: 0 } } as ResizeObserverEntry], {} as ResizeObserver));
 
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(panel()).not.toBeInTheDocument();
       } finally {
         global.ResizeObserver = originalResizeObserver;
       }
     });
 
-    describe('while the popover is open', () => {
+    describe('while the preview is open', () => {
       const openOverLiveTranscript = async (startScrollTop: number) => {
         const view = render(<Transcript {...baseProps} unpack={{}} />);
         await screen.findByText(unpackMessages[0].body);
@@ -2186,15 +2331,34 @@ describe('Transcript', () => {
         );
       });
 
+      it('offers Jump to latest, which scrolls to the newest caption, with no count of new captions', async () => {
+        const user = setupUser();
+        const { addChunk } = await openOverLiveTranscript(-300);
+        await addChunk('u3', 'A new chunk arrives.');
+        (Element.prototype.scrollIntoView as jest.Mock).mockClear();
+
+        await user.click(screen.getByRole('button', { name: 'Jump to latest' }));
+
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+        expect(panel()).toBeInTheDocument();
+      });
+
+      it('says nothing about auto-scroll in the header on a wide screen', async () => {
+        await openOverLiveTranscript(0);
+
+        expect(screen.queryByText('Auto-scroll paused')).not.toBeInTheDocument();
+      });
+
       it('goes back to the live transcript on close when the reader was following it', async () => {
         const user = setupUser();
         const { addChunk } = await openOverLiveTranscript(0);
         await addChunk('u3', 'A new chunk arrives.');
         (Element.prototype.scrollIntoView as jest.Mock).mockClear();
 
-        await user.click(screen.getByRole('button', { name: 'Close' }));
+        await user.click(screen.getByRole('button', { name: CLOSE_PANEL }));
 
         expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+        expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
       });
 
       it('leaves the reader where they were on close when they had scrolled back', async () => {
@@ -2203,9 +2367,20 @@ describe('Transcript', () => {
         await addChunk('u3', 'A new chunk arrives.');
         (Element.prototype.scrollIntoView as jest.Mock).mockClear();
 
-        await user.click(screen.getByRole('button', { name: 'Close' }));
+        await user.click(screen.getByRole('button', { name: CLOSE_PANEL }));
 
         expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+      });
+
+      it('follows the live transcript again on close after Jump to latest', async () => {
+        const user = setupUser();
+        await openOverLiveTranscript(-300);
+        await user.click(screen.getByRole('button', { name: 'Jump to latest' }));
+        (Element.prototype.scrollIntoView as jest.Mock).mockClear();
+
+        await user.click(screen.getByRole('button', { name: CLOSE_PANEL }));
+
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
       });
 
       it('keeps the passage in place when the transcript reloads after a reconnect', async () => {
@@ -2225,7 +2400,7 @@ describe('Transcript', () => {
         rerender(<Transcript {...baseProps} unpack={{}} lastReconnectTime={Date.now()} />);
         await screen.findByText('Missed chunk.');
 
-        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        expect(panel()).toBeInTheDocument();
         expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
         expect(list.scrollTop).toBe(-200);
       });
@@ -2241,7 +2416,7 @@ describe('Transcript', () => {
       expect(JSON.parse(options.body)).toMatchObject({ transcriptPasscode: 'passcode' });
     });
 
-    it("names the event's assistant in the tip and the chunk hint", async () => {
+    it("names the event's assistant in the hint and the chunk hint", async () => {
       render(
         <ConversationTypeProvider initialBotName="Juniper">
           <Transcript {...baseProps} unpack={{}} />
@@ -2250,44 +2425,190 @@ describe('Transcript', () => {
       await screen.findByText(unpackMessages[0].body);
 
       expect(
-        screen.getByText('Lost the thread? Select any passage and Juniper will unpack it while you keep listening.'),
+        screen.getByText('Select any passage and Juniper will unpack it while you keep listening.'),
       ).toBeInTheDocument();
       expect(chunkElement(unpackMessages[0].body)).toHaveAccessibleDescription(
         'Press Enter to unpack this with Juniper. Use the arrow keys to move between passages.',
       );
     });
 
-    it('opens the popover with the passage widened to whole sentences when text is highlighted', async () => {
-      render(<Transcript {...baseProps} unpack={{}} />);
-      const text = (await screen.findByText(unpackMessages[0].body)).firstChild as Text;
-      const range = document.createRange();
-      range.setStart(text, unpackMessages[0].body.indexOf('Caselaw'));
-      range.setEnd(text, unpackMessages[0].body.indexOf('.'));
-      window.getSelection()!.removeAllRanges();
-      window.getSelection()!.addRange(range);
+    describe('after sending', () => {
+      it('tells the page, with when the passage was said, and shows the confirmation in the preview', async () => {
+        respondToSend();
+        const onSent = jest.fn();
+        const user = setupUser();
+        render(<Transcript {...baseProps} unpack={{ onSent, confirmIn: 'panel' }} />);
+        await screen.findByText(unpackMessages[1].body);
+        await openWithKeyboard(user, unpackMessages[1].body);
 
-      settleSelection();
+        await user.click(screen.getByRole('button', { name: 'Send full description to my Private Chat' }));
 
-      expect(screen.getByRole('dialog', { name: 'Unpack this with Berkie' })).not.toHaveFocus();
-      expect(screen.getByText('"We built on the Caselaw Access Project."')).toBeInTheDocument();
+        expect(await screen.findByText('Full description sent to your Private Chat')).toBeInTheDocument();
+        expect(onSent).toHaveBeenCalledWith({ status: 'sent', saidAt: unpackMessages[1].createdAt });
+      });
+
+      it('closes the preview when Private Chat takes the transcript’s place', async () => {
+        respondToSend('pending');
+        const onSent = jest.fn();
+        const user = setupUser();
+        render(<Transcript {...baseProps} unpack={{ onSent, confirmIn: 'privateChat' }} />);
+        await screen.findByText(unpackMessages[1].body);
+        await openWithKeyboard(user, unpackMessages[1].body);
+
+        await user.click(screen.getByRole('button', { name: 'Send full description to my Private Chat' }));
+
+        await waitFor(() => expect(panel()).not.toBeInTheDocument());
+        expect(onSent).toHaveBeenCalledWith({ status: 'pending', saidAt: unpackMessages[1].createdAt });
+      });
+
+      it('puts focus back on the passage when the confirmation closes by itself while focused', async () => {
+        respondToSend();
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        render(<Transcript {...baseProps} unpack={{ confirmIn: 'panel' }} />);
+        await screen.findByText(unpackMessages[1].body);
+        await openWithKeyboard(user, unpackMessages[1].body);
+        jest.useFakeTimers();
+        try {
+          await user.click(screen.getByRole('button', { name: 'Send full description to my Private Chat' }));
+          await screen.findByText('Full description sent to your Private Chat');
+
+          act(() => jest.advanceTimersByTime(10 * 1000));
+
+          expect(panel()).not.toBeInTheDocument();
+          expect(chunkElement(unpackMessages[1].body)).toHaveFocus();
+        } finally {
+          jest.useRealTimers();
+        }
+      });
     });
 
-    it('passes the Open Private Chat action to the popover', async () => {
-      (SendData as jest.Mock).mockImplementation((url: string) =>
-        url.endsWith('/send') ? Promise.resolve({ askId: 'ask-1', status: 'sent' }) : new Promise(() => {}),
-      );
-      const onOpenPrivateChat = jest.fn();
+    describe('on a phone', () => {
+      const tap = (body: string, { movedBy = 0 } = {}) => {
+        const chunk = chunkElement(body);
+        pointer(chunk, 'pointerdown', { clientX: 50, clientY: 100 });
+        pointer(chunk, 'pointerup', { clientX: 50, clientY: 100 + movedBy });
+        fireEvent.click(chunk, { detail: 1, clientX: 50, clientY: 100 + movedBy });
+      };
+
+      const renderOnPhone = async (props = {}) => {
+        (RetrieveData as jest.Mock).mockImplementation((url: string) =>
+          Promise.resolve(url.startsWith('messages/') ? phoneMessages : { transcript: { status: 'active' } }),
+        );
+        const view = render(<Transcript {...baseProps} unpack={{}} hideToggle {...props} />);
+        await screen.findByText(phoneMessages[0].body);
+        return view;
+      };
+
+      beforeEach(() => mockScreenWidth({ phone: true }));
+      afterEach(() => mockScreenWidth({ phone: false }));
+
+      it('asks participants to tap a passage', async () => {
+        await renderOnPhone();
+
+        expect(screen.getByText('Tap any passage and Berkie will unpack it while you keep listening.')).toBeInTheDocument();
+      });
+
+      it('selects a whole chunk with a tap, and pauses auto-scroll', async () => {
+        await renderOnPhone();
+
+        tap(phoneMessages[1].body);
+
+        expect(panel()).toBeInTheDocument();
+        expect(chunkElement(phoneMessages[1].body)).toHaveAttribute('aria-pressed', 'true');
+        expect(within(chunkElement(phoneMessages[1].body)).getByText('Unpacking below')).toBeInTheDocument();
+        expect(screen.getByText('Auto-scroll paused')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+        await waitFor(() => expect((SendData as jest.Mock).mock.calls.some(([url]) => url.endsWith('/preview'))).toBe(true));
+        const [, , , options] = (SendData as jest.Mock).mock.calls.find(([url]) => url.endsWith('/preview'))!;
+        expect(JSON.parse(options.body)).toMatchObject({
+          startMessageId: 'p2',
+          startOffset: 0,
+          endMessageId: 'p2',
+          endOffset: phoneMessages[1].body.length,
+        });
+      });
+
+      it('treats a tap where the finger moved as a scroll', async () => {
+        await renderOnPhone();
+
+        tap(phoneMessages[1].body, { movedBy: 30 });
+
+        expect(panel()).not.toBeInTheDocument();
+      });
+
+      it('adds the passage right after the selected one', async () => {
+        await renderOnPhone();
+
+        tap(phoneMessages[1].body);
+        tap(phoneMessages[2].body);
+
+        expect(within(chunkElement(phoneMessages[1].body)).getByText('Unpacking 2 passages below')).toBeInTheDocument();
+        expect(chunkElement(phoneMessages[2].body)).toHaveAttribute('aria-pressed', 'true');
+        expect(within(panel()!).getByText(/^2 passages · /)).toBeInTheDocument();
+      });
+
+      it('keeps 2 passages and explains the limit when a third is tapped', async () => {
+        await renderOnPhone();
+        tap(phoneMessages[1].body);
+        tap(phoneMessages[2].body);
+
+        tap(phoneMessages[3].body);
+
+        expect(chunkElement(phoneMessages[3].body)).toHaveAttribute('aria-pressed', 'false');
+        const note = screen.getByText('Berkie can unpack up to 2 passages at a time.').closest('[role="status"]')!;
+        expect(note).toHaveTextContent(
+          'Unpack these first, then pick the next ones. Or ask Berkie about any part of the talk in your Private Chat.',
+        );
+        expect(chunkElement(phoneMessages[2].body).compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(screen.getByText('Selecting')).toBeInTheDocument();
+        expect(screen.queryByText('Auto-scroll paused')).not.toBeInTheDocument();
+      });
+
+      it('starts a new selection when a passage away from the selection is tapped', async () => {
+        await renderOnPhone();
+        tap(phoneMessages[0].body);
+        tap(phoneMessages[1].body);
+
+        tap(phoneMessages[3].body);
+
+        expect(chunkElement(phoneMessages[0].body)).toHaveAttribute('aria-pressed', 'false');
+        expect(within(chunkElement(phoneMessages[3].body)).getByText('Unpacking below')).toBeInTheDocument();
+      });
+
+      it('unselects a selected passage when it is tapped again, and closes the preview with the last one', async () => {
+        await renderOnPhone();
+        tap(phoneMessages[1].body);
+        tap(phoneMessages[2].body);
+
+        tap(phoneMessages[1].body);
+        expect(within(chunkElement(phoneMessages[2].body)).getByText('Unpacking below')).toBeInTheDocument();
+
+        tap(phoneMessages[2].body);
+        expect(panel()).not.toBeInTheDocument();
+        expect(screen.queryByText('Auto-scroll paused')).not.toBeInTheDocument();
+      });
+
+      it('adds passages with Enter the same way a tap does', async () => {
+        const user = setupUser();
+        await renderOnPhone();
+        await openWithKeyboard(user, phoneMessages[1].body);
+
+        await openWithKeyboard(user, phoneMessages[2].body);
+
+        expect(within(chunkElement(phoneMessages[1].body)).getByText('Unpacking 2 passages below')).toBeInTheDocument();
+      });
+    });
+
+    it('has no accessibility violations with the preview open', async () => {
       const user = setupUser();
-      render(<Transcript {...baseProps} unpack={{ onOpenPrivateChat }} />);
-      const chunk = (await screen.findByText(unpackMessages[1].body)).closest('[data-message-id]') as HTMLElement;
-      chunk.focus();
-      await user.keyboard('{Enter}');
+      const { container } = render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+      const scrollingList = chunkElement(unpackMessages[1].body).parentElement!.parentElement!;
 
-      await user.click(screen.getByRole('button', { name: 'Send to my Private Chat' }));
-      await user.click(await screen.findByRole('button', { name: 'Open Private Chat' }));
-
-      expect(onOpenPrivateChat).toHaveBeenCalled();
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      // The header's recording dot has its own axe finding, outside the Unpacker
+      expect(await axe(scrollingList.parentElement!)).toHaveNoViolations();
+      expect(await axe(container.querySelector('[data-unpack-panel-root]')!)).toHaveNoViolations();
     });
 
     describe('Catch me up', () => {
@@ -2426,11 +2747,11 @@ describe('Transcript', () => {
       window.getSelection()!.addRange(range);
       settleSelection();
 
-      expect(screen.queryByText(TIP)).not.toBeInTheDocument();
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
       expect(chunk).not.toHaveAttribute('tabindex');
       expect(chunk).not.toHaveAttribute('role');
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(panel()).not.toBeInTheDocument();
     });
   });
 });

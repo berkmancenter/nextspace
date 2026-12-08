@@ -1,4 +1,4 @@
-import React, { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, useMediaQuery, Button, IconButton, Tooltip } from '@mui/material';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
@@ -62,6 +62,8 @@ interface AssistantChatPanelProps {
   onOpenGroupChatPost?: (messageId: string) => void;
   /** Earlier share outcomes by card message ID, kept by the page so they outlast this panel. */
   unpackShareOutcomes?: Record<string, UnpackShareOutcome>;
+  /** Shown above the messages, outside their live region so it isn't read twice. */
+  notice?: ReactNode;
 }
 
 export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
@@ -89,6 +91,7 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
   onShareUnpackToGroupChat,
   onOpenGroupChatPost,
   unpackShareOutcomes,
+  notice,
 }) => {
   const [inputFocusRequest, setInputFocusRequest] = useState(0);
   const transcriptChunksById = useMemo(
@@ -447,6 +450,7 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
     <div className="flex h-full w-full">
       {/* Main chat panel - hidden on mobile when thread is open */}
       <div className={`flex flex-col h-full overflow-hidden ${selectedThreadId ? 'hidden md:flex md:w-1/2' : 'w-full'}`}>
+        {notice}
         {/* Scrollable messages area */}
         <div
           ref={messagesContainerRef}
