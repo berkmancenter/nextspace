@@ -875,8 +875,9 @@ export function EventAssistantRoom({
                     hideToggle={presentation || (router.query.view !== 'preferences' && activeTab === 'transcript')}
                     presentation={presentation}
                     onMessagesChange={unpackerOn ? setTranscriptChunks : undefined}
+                    // Berkie stops sending explanations to Private Chat once the event ends
                     unpack={
-                      unpackerOn
+                      unpackerOn && eventStatus !== 'ended'
                         ? {
                             onOpenPrivateChat: privateChatOnScreen ? undefined : openPrivateChatFromUnpacker,
                             onSent: handleUnpackSent,

@@ -3031,8 +3031,13 @@ describe('EventAssistantRoom', () => {
       body: 'Precedential weight concentrates in a few circuits.',
     };
 
-    const withUnpacker = (features: { name: string; enabled?: boolean }[], typeDefault = false) => {
+    const withUnpacker = (
+      features: { name: string; enabled?: boolean }[],
+      typeDefault = false,
+      conversation: Record<string, unknown> = {},
+    ) => {
       (createConversationFromData as jest.Mock).mockResolvedValue({
+        ...conversation,
         agents: [{ id: 'agent-123', agentType: 'eventAssistant' }],
         features,
         type: {
@@ -3079,6 +3084,22 @@ describe('EventAssistantRoom', () => {
       await screen.findByText(chunk.body);
 
       expect(screen.queryByText(TIP)).not.toBeInTheDocument();
+    });
+
+    it("hides the Unpacker once the event has ended, since Berkie can't send explanations then", async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }], false, {
+        active: false,
+        endTime: new Date(Date.now() - 60 * 60 * 1000).toISOString(), // 1 hour ago
+      });
+      const user = userEvent.setup();
+      await renderRoom();
+      const chunkElement = (await screen.findByText(chunk.body)).closest('[data-message-id]') as HTMLElement;
+
+      chunkElement.focus();
+      await user.keyboard('{Enter}');
+
+      expect(screen.queryByText(TIP)).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /Unpack this with/ })).not.toBeInTheDocument();
     });
 
     it('hides the Unpacker on the presentation screen', async () => {
