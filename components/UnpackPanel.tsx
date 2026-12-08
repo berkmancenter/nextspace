@@ -108,10 +108,14 @@ const ResizeHandle: FC<{
   );
 };
 
-/** A bar that empties as an auto-closing message runs out of time. The message's text already says when it closes. */
+/** A bar that fills as an auto-closing message runs out of time. The message's text already says when it closes. */
 export const AutoCloseBar: FC<{ remainingFraction: number; className: string }> = ({ remainingFraction, className }) => (
   <div aria-hidden="true" className={`h-1 overflow-hidden ${className}`}>
-    <div className="h-full bg-[#4845D2]" style={{ width: `${remainingFraction * 100}%` }} />
+    <div
+      data-testid="auto-close-progress"
+      className="h-full bg-[#4845D2]"
+      style={{ width: `${(1 - remainingFraction) * 100}%` }}
+    />
   </div>
 );
 
