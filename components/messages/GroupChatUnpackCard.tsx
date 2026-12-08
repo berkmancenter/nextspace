@@ -39,12 +39,12 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) =
         </div>
 
         <section className="flex flex-col gap-1.5">
-          <h4 className={headingClassName}>In plain words</h4>
+          <h3 className={headingClassName}>In plain words</h3>
           <p className="m-0 text-[15px] leading-[1.55]">{whatTheyreSaying}</p>
         </section>
 
         <section className="flex flex-col gap-1.5">
-          <h4 className={headingClassName}>Why it matters here</h4>
+          <h3 className={headingClassName}>Why it matters here</h3>
           <p className="m-0 text-[15px] leading-[1.55]">{whyItMatters}</p>
         </section>
       </article>

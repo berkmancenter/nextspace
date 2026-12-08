@@ -68,6 +68,13 @@ describe('GroupChatUnpackCard', () => {
     expect(document.querySelector('details')).toBeNull();
   });
 
+  it('puts its section headings one level below the Group Chat title, which is an h2', () => {
+    render(<GroupChatUnpackCard message={makeMessage()} />);
+
+    expect(screen.getByRole('heading', { level: 3, name: 'In plain words' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Why it matters here' })).toBeInTheDocument();
+  });
+
   it('cuts a long quote after a whole word', () => {
     const longQuote = Array.from({ length: 60 }, (_, index) => `word${index + 1}`).join(' ');
     render(<GroupChatUnpackCard message={makeMessage({ quote: longQuote })} />);
