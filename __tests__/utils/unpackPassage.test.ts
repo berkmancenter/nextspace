@@ -215,6 +215,18 @@ describe('shortenQuote', () => {
     expect(shortenQuote(quote)).toBe(`${words(UNPACK_QUOTE_MAX_WORDS - 1)} end…`);
   });
 
+  it('drops a dash standing alone at the cut', () => {
+    const quote = `${words(UNPACK_QUOTE_MAX_WORDS - 1)} — and more words follow.`;
+
+    expect(shortenQuote(quote)).toBe(`${words(UNPACK_QUOTE_MAX_WORDS - 1)}…`);
+  });
+
+  it.each(['50%', "students'", 'C++'])('keeps %s whole when it is the last word before the cut', (lastWord) => {
+    const quote = `${words(UNPACK_QUOTE_MAX_WORDS - 1)} ${lastWord} and more words follow.`;
+
+    expect(shortenQuote(quote)).toBe(`${words(UNPACK_QUOTE_MAX_WORDS - 1)} ${lastWord}…`);
+  });
+
   it('counts words across line breaks and repeated spaces', () => {
     expect(shortenQuote('one\n two   three', 2)).toBe('one two…');
   });

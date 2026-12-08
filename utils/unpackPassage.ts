@@ -114,7 +114,7 @@ export function shortenQuote(quote: string, maxWords: number = UNPACK_QUOTE_MAX_
   return `${words
     .slice(0, maxWords)
     .join(' ')
-    .replace(/[^\p{L}\p{N}]+$/u, '')}…`;
+    .replace(/[\s.,;:!?…—–-]+$/, '')}…`;
 }
 
 export const formatSaidAt = (isoTime: string): string =>
