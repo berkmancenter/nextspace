@@ -352,6 +352,17 @@ describe('UnpackPanel', () => {
       expect(onClose).toHaveBeenCalledWith('timedOut');
     });
 
+    it('fills its countdown bar from left to right as the time runs out', async () => {
+      jest.useFakeTimers();
+      await sendAndConfirm();
+      const filled = () => parseFloat(screen.getByTestId('auto-close-progress').style.width);
+
+      expect(filled()).toBeCloseTo(0);
+      act(() => jest.advanceTimersByTime(3000));
+
+      expect(filled()).toBeCloseTo(30);
+    });
+
     it('closes from its close button', async () => {
       const { onClose, user } = await sendAndConfirm();
 
@@ -395,6 +406,10 @@ describe('UnpackPanel', () => {
 
   describe('resizing', () => {
     const handle = () => screen.getByRole('separator', { name: 'Resize transcript and preview' });
+    const originalResizeObserver = window.ResizeObserver;
+    afterEach(() => {
+      window.ResizeObserver = originalResizeObserver;
+    });
 
     it('has a handle between the transcript and the preview that reports how much room the preview has', () => {
       neverAnswerPreview();
@@ -463,6 +478,42 @@ describe('UnpackPanel', () => {
       pointer('pointermove', 400);
 
       expect(handle()).toHaveAttribute('aria-valuenow', '75');
+    });
+
+    it("never lets the reader shrink the preview below what its content needs, so Send can't be cut off", async () => {
+      const resizeCallbacks: ResizeObserverCallback[] = [];
+      window.ResizeObserver = class {
+        constructor(callback: ResizeObserverCallback) {
+          resizeCallbacks.push(callback);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+      neverAnswerPreview();
+      const user = userEvent.setup();
+      const { container } = renderPanel();
+      const area = screen.getByTestId('transcript-body');
+      const content = container.querySelector<HTMLElement>('[data-unpack-panel-content]')!;
+      Object.defineProperty(area, 'clientHeight', { value: 400 });
+      Object.defineProperty(handle(), 'offsetHeight', { value: 14 });
+      Object.defineProperty(content, 'offsetHeight', { value: 186 });
+      jest.spyOn(area, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 500, height: 400 } as DOMRect);
+      handle().setPointerCapture = jest.fn();
+      act(() => resizeCallbacks.forEach((callback) => callback([], {} as ResizeObserver)));
+
+      expect(handle()).toHaveAttribute('aria-valuemin', '50');
+      expect(handle()).toHaveAttribute('aria-valuenow', '50');
+      act(() => handle().focus());
+      await user.keyboard('{ArrowDown}{Home}');
+      expect(handle()).toHaveAttribute('aria-valuenow', '50');
+      const drag = new MouseEvent('pointermove', { bubbles: true, clientY: 450 });
+      Object.assign(drag, { pointerId: 1 });
+      fireEvent(handle(), Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerId: 1 }));
+      fireEvent(handle(), drag);
+
+      expect(handle()).toHaveAttribute('aria-valuenow', '50');
+      expect(container.querySelector<HTMLElement>('[data-unpack-panel-root]')!.style.flexBasis).toBe('50%');
     });
   });
 

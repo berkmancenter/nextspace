@@ -2269,10 +2269,10 @@ describe('Transcript', () => {
     });
 
     it('closes the preview when the transcript is hidden, such as by switching tabs on a phone', async () => {
-      let reportResize: ResizeObserverCallback = () => {};
+      const resizeCallbacks: ResizeObserverCallback[] = [];
       const originalResizeObserver = global.ResizeObserver;
       global.ResizeObserver = jest.fn((callback: ResizeObserverCallback) => {
-        reportResize = callback;
+        resizeCallbacks.push(callback);
         return { observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn() };
       }) as unknown as typeof ResizeObserver;
       try {
@@ -2280,7 +2280,8 @@ describe('Transcript', () => {
         await screen.findByText(unpackMessages[0].body);
         highlight(unpackMessages[0].body, 'Caselaw', '.');
 
-        act(() => reportResize([{ contentRect: { width: 0, height: 0 } } as ResizeObserverEntry], {} as ResizeObserver));
+        const hidden = [{ contentRect: { width: 0, height: 0 } } as ResizeObserverEntry];
+        act(() => resizeCallbacks.forEach((callback) => callback(hidden, {} as ResizeObserver)));
 
         expect(panel()).not.toBeInTheDocument();
       } finally {

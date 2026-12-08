@@ -1,4 +1,4 @@
-import React, { FC, KeyboardEvent, PointerEvent, useEffect, useId, useRef, useState } from 'react';
+import React, { FC, KeyboardEvent, PointerEvent, RefObject, useEffect, useId, useRef, useState } from 'react';
 import { CheckCircle, Close } from '@mui/icons-material';
 import { sendUnpackToPrivateChat, useUnpackPreview } from '../hooks/useUnpackPreview';
 import { useAutoClose } from '../hooks/useAutoClose';
@@ -38,21 +38,26 @@ interface UnpackPanelProps {
   focusOnOpen?: boolean;
 }
 
-/** The preview's share of the transcript's height, in percent. */
-const PANEL_SIZE = { min: 25, max: 75, initial: 45, step: 5 };
+/** The preview's share of the transcript's height, in percent. The smallest is its content's height once measured. */
+const PANEL_SIZE = { unmeasuredMin: 25, max: 75, initial: 45, step: 5 };
 
 const labelClassName = 'text-[11px] font-bold uppercase tracking-[0.08em]';
 const closeButtonClassName =
   'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-[#EDE9FE] text-[#312E81] hover:bg-[#DDD6FE] lg:h-[30px] lg:w-[30px]';
 
-const clampSize = (size: number) => Math.min(PANEL_SIZE.max, Math.max(PANEL_SIZE.min, Math.round(size)));
+const clampSize = (size: number, min: number) => Math.min(PANEL_SIZE.max, Math.max(min, Math.round(size)));
 
-const ResizeHandle: FC<{ size: number; onResize: (size: number) => void }> = ({ size, onResize }) => {
+const ResizeHandle: FC<{
+  size: number;
+  min: number;
+  onResize: (size: number) => void;
+  handleRef: RefObject<HTMLDivElement>;
+}> = ({ size, min, onResize, handleRef }) => {
   const dragPointer = useRef<number | null>(null);
 
   const sizeAt = (handle: HTMLElement, clientY: number) => {
     const area = handle.parentElement?.parentElement?.getBoundingClientRect();
-    return area && area.height > 0 ? clampSize(((area.bottom - clientY) / area.height) * 100) : size;
+    return area && area.height > 0 ? clampSize(((area.bottom - clientY) / area.height) * 100, min) : size;
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -73,20 +78,21 @@ const ResizeHandle: FC<{ size: number; onResize: (size: number) => void }> = ({ 
     const next = {
       ArrowUp: size + PANEL_SIZE.step,
       ArrowDown: size - PANEL_SIZE.step,
-      Home: PANEL_SIZE.min,
+      Home: min,
       End: PANEL_SIZE.max,
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    onResize(clampSize(next));
+    onResize(clampSize(next, min));
   };
 
   return (
     <div
+      ref={handleRef}
       role="separator"
       aria-orientation="horizontal"
       aria-label="Resize transcript and preview"
-      aria-valuemin={PANEL_SIZE.min}
+      aria-valuemin={min}
       aria-valuemax={PANEL_SIZE.max}
       aria-valuenow={size}
       tabIndex={0}
@@ -164,15 +170,9 @@ const passageCountLine = (chunks: TranscriptChunkText[], ids: string[]) => {
   return times ? `${count} · ${times}` : count;
 };
 
-const UnpackPanelContent: FC<Omit<UnpackPanelProps, 'focusOnOpen'>> = ({
-  conversationId,
-  transcriptPasscode,
-  selection,
-  chunks,
-  confirmIn,
-  onSent,
-  onClose,
-}) => {
+const UnpackPanelContent: FC<
+  Omit<UnpackPanelProps, 'focusOnOpen'> & { contentRef: (element: HTMLDivElement | null) => void }
+> = ({ contentRef, conversationId, transcriptPasscode, selection, chunks, confirmIn, onSent, onClose }) => {
   const botName = useBotName();
   const titleId = useId();
   const sendLabelId = useId();
@@ -235,92 +235,98 @@ const UnpackPanelContent: FC<Omit<UnpackPanelProps, 'focusOnOpen'>> = ({
       aria-labelledby={titleId}
       tabIndex={-1}
       data-unpack-panel
-      className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-[#F8F6FD] p-4 text-[#0B0D0E] focus:outline-none lg:gap-3.5 lg:px-[22px] lg:py-[18px] ${confirmed ? 'pb-0 lg:pb-0' : ''}`}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#F8F6FD] text-[#0B0D0E] focus:outline-none"
     >
-      <div className={confirmed ? 'sr-only' : 'flex items-center justify-between gap-2'}>
-        <div className="flex flex-col gap-0.5">
-          <h2 id={titleId} className="m-0 text-base font-bold">
-            Unpack this with {botName}
-          </h2>
-          {passageIds.length > 1 && !overLimit && (
-            <p className="m-0 text-xs text-[#4B5563]">{passageCountLine(chunks, passageIds)}</p>
+      <div
+        ref={contentRef}
+        data-unpack-panel-content
+        className={`flex flex-col gap-3 p-4 lg:gap-3.5 lg:px-[22px] lg:py-[18px] ${confirmed ? 'pb-0 lg:pb-0' : ''}`}
+      >
+        <div className={confirmed ? 'sr-only' : 'flex items-center justify-between gap-2'}>
+          <div className="flex flex-col gap-0.5">
+            <h2 id={titleId} className="m-0 text-base font-bold">
+              Unpack this with {botName}
+            </h2>
+            {passageIds.length > 1 && !overLimit && (
+              <p className="m-0 text-xs text-[#4B5563]">{passageCountLine(chunks, passageIds)}</p>
+            )}
+          </div>
+          {!confirmed && (
+            <button
+              type="button"
+              aria-label="Close preview and restore the full transcript"
+              onClick={() => onClose('closeButton')}
+              className={closeButtonClassName}
+            >
+              <Close fontSize="small" aria-hidden="true" />
+            </button>
           )}
         </div>
+
         {!confirmed && (
-          <button
-            type="button"
-            aria-label="Close preview and restore the full transcript"
-            onClick={() => onClose('closeButton')}
-            className={closeButtonClassName}
-          >
-            <Close fontSize="small" aria-hidden="true" />
-          </button>
+          <div ref={previewRef} aria-live="polite" tabIndex={-1} className="flex flex-col gap-1.5 focus:outline-none">
+            {overLimit ? (
+              <>
+                <p className="m-0 text-[15px] font-semibold">{limitNote.title}</p>
+                <p className="m-0 text-sm text-[#374151]">{limitNote.detail}</p>
+              </>
+            ) : (
+              <>
+                <span className={`${labelClassName} text-[#4845D2]`}>{botName}&apos;s explanation · Preview</span>
+                {previewErrorCopy ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="m-0 text-[15px] text-[#B91C1C]">{previewErrorCopy.message}</p>
+                    {previewErrorCopy.canRetry && !passageError && (
+                      <button
+                        type="button"
+                        onClick={handleRetry}
+                        className="rounded-lg border border-[#C7D2FE] bg-[#F5F3FF] px-3 py-1.5 text-sm font-semibold text-[#312E81] hover:bg-[#EDE9FE]"
+                      >
+                        Try again
+                      </button>
+                    )}
+                  </div>
+                ) : preview.status === 'ready' ? (
+                  <p className="m-0 text-[15px] leading-[1.55]">{previewOpening(preview.explanation.whatTheyreSaying)}</p>
+                ) : (
+                  <LoadingLine botName={botName} />
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Stays on the page before sending, since screen readers skip a live region that arrives with its text. */}
+        <div ref={statusRef} role="status" tabIndex={-1} className="focus:outline-none">
+          {confirmed && <SentConfirmation pending={sent.status === 'pending'} onClose={onClose} />}
+        </div>
+
+        {!confirmed && !overLimit && (
+          <div className="flex flex-col gap-2">
+            {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */}
+            <button
+              type="button"
+              onClick={handleSend}
+              aria-disabled={!canSend}
+              aria-labelledby={sendLabelId}
+              aria-describedby={sendHintId}
+              className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border-0 bg-[#4845D2] px-3.5 py-2.5 text-center text-white hover:bg-[#3B38B8] aria-disabled:cursor-not-allowed aria-disabled:opacity-60 lg:min-h-0 lg:items-start lg:self-start lg:rounded-[10px] lg:px-3 lg:text-left"
+            >
+              <span id={sendLabelId} className="text-[15px] font-semibold lg:text-sm">
+                Send full description to my Private Chat
+              </span>
+              <span id={sendHintId} className="text-xs text-[#E0E7FF]">
+                {sendState.phase === 'sending' ? 'Sending…' : 'Only you see it'}
+              </span>
+            </button>
+            {sendErrorCopy && (
+              <p role="alert" className="m-0 text-sm text-[#B91C1C]">
+                {sendErrorCopy.message}
+              </p>
+            )}
+          </div>
         )}
       </div>
-
-      {!confirmed && (
-        <div ref={previewRef} aria-live="polite" tabIndex={-1} className="flex flex-col gap-1.5 focus:outline-none">
-          {overLimit ? (
-            <>
-              <p className="m-0 text-[15px] font-semibold">{limitNote.title}</p>
-              <p className="m-0 text-sm text-[#374151]">{limitNote.detail}</p>
-            </>
-          ) : (
-            <>
-              <span className={`${labelClassName} text-[#4845D2]`}>{botName}&apos;s explanation · Preview</span>
-              {previewErrorCopy ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <p className="m-0 text-[15px] text-[#B91C1C]">{previewErrorCopy.message}</p>
-                  {previewErrorCopy.canRetry && !passageError && (
-                    <button
-                      type="button"
-                      onClick={handleRetry}
-                      className="rounded-lg border border-[#C7D2FE] bg-[#F5F3FF] px-3 py-1.5 text-sm font-semibold text-[#312E81] hover:bg-[#EDE9FE]"
-                    >
-                      Try again
-                    </button>
-                  )}
-                </div>
-              ) : preview.status === 'ready' ? (
-                <p className="m-0 text-[15px] leading-[1.55]">{previewOpening(preview.explanation.whatTheyreSaying)}</p>
-              ) : (
-                <LoadingLine botName={botName} />
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Stays on the page before sending, since screen readers skip a live region that arrives with its text. */}
-      <div ref={statusRef} role="status" tabIndex={-1} className="focus:outline-none">
-        {confirmed && <SentConfirmation pending={sent.status === 'pending'} onClose={onClose} />}
-      </div>
-
-      {!confirmed && !overLimit && (
-        <div className="flex flex-col gap-2">
-          {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */}
-          <button
-            type="button"
-            onClick={handleSend}
-            aria-disabled={!canSend}
-            aria-labelledby={sendLabelId}
-            aria-describedby={sendHintId}
-            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border-0 bg-[#4845D2] px-3.5 py-2.5 text-center text-white hover:bg-[#3B38B8] aria-disabled:cursor-not-allowed aria-disabled:opacity-60 lg:min-h-0 lg:items-start lg:self-start lg:rounded-[10px] lg:px-3 lg:text-left"
-          >
-            <span id={sendLabelId} className="text-[15px] font-semibold lg:text-sm">
-              Send full description to my Private Chat
-            </span>
-            <span id={sendHintId} className="text-xs text-[#E0E7FF]">
-              {sendState.phase === 'sending' ? 'Sending…' : 'Only you see it'}
-            </span>
-          </button>
-          {sendErrorCopy && (
-            <p role="alert" className="m-0 text-sm text-[#B91C1C]">
-              {sendErrorCopy.message}
-            </p>
-          )}
-        </div>
-      )}
     </section>
   );
 };
@@ -331,20 +337,28 @@ const UnpackPanelContent: FC<Omit<UnpackPanelProps, 'focusOnOpen'>> = ({
  */
 export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props }) => {
   const rootRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<HTMLDivElement>(null);
+  const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   // Null until the reader resizes it, so the preview takes only the room its content needs
   const [size, setSize] = useState<number | null>(null);
-  const [fittedSize, setFittedSize] = useState(PANEL_SIZE.initial);
+  const [contentSize, setContentSize] = useState<number | null>(null);
 
   useEffect(() => {
-    const root = rootRef.current;
-    const area = root?.parentElement;
-    if (size !== null || !root || !area || typeof ResizeObserver === 'undefined') return;
+    const area = rootRef.current?.parentElement;
+    if (!contentElement || !area || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (area.clientHeight > 0) setFittedSize(clampSize((root.offsetHeight / area.clientHeight) * 100));
+      if (area.clientHeight === 0) return;
+      const needed = (handleRef.current?.offsetHeight ?? 0) + contentElement.offsetHeight;
+      // Rounded up, so a fraction of a pixel never hides the bottom of Send
+      setContentSize(Math.min(PANEL_SIZE.max, Math.ceil((needed / area.clientHeight) * 100)));
     });
-    observer.observe(root);
+    observer.observe(contentElement);
+    observer.observe(area);
     return () => observer.disconnect();
-  }, [size]);
+  }, [contentElement]);
+
+  const minSize = contentSize ?? PANEL_SIZE.unmeasuredMin;
+  const shownSize = size === null ? (contentSize ?? PANEL_SIZE.initial) : Math.max(size, minSize);
   const onClose = props.onClose;
   const focusOnOpenRef = useRef(focusOnOpen);
 
@@ -366,10 +380,10 @@ export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props
       data-unpack-panel-root
       onKeyDown={handleKeyDown}
       className="flex min-h-0 shrink-0 flex-col"
-      style={size === null ? { maxHeight: `${PANEL_SIZE.max}%` } : { flexBasis: `${size}%` }}
+      style={size === null ? { maxHeight: `${PANEL_SIZE.max}%` } : { flexBasis: `${shownSize}%` }}
     >
-      <ResizeHandle size={size ?? fittedSize} onResize={setSize} />
-      <UnpackPanelContent key={passageKey(props.selection)} {...props} />
+      <ResizeHandle handleRef={handleRef} size={shownSize} min={minSize} onResize={setSize} />
+      <UnpackPanelContent key={passageKey(props.selection)} contentRef={setContentElement} {...props} />
     </div>
   );
 };
