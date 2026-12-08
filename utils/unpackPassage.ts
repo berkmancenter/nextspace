@@ -105,7 +105,7 @@ export const countWords = (text: string): number => splitWords(text).length;
 
 export const isPassageTooLong = (quote: string): boolean => quote.length > UNPACK_MAX_PASSAGE_CHARACTERS;
 
-/** About three lines of a chat card; the full passage stays in the transcript. */
+/** About three lines of a chat card. */
 export const UNPACK_QUOTE_MAX_WORDS = 30;
 
 export function shortenQuote(quote: string, maxWords: number = UNPACK_QUOTE_MAX_WORDS): string {

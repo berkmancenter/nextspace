@@ -32,6 +32,37 @@ export const SeeItInGroupChatButton = forwardRef<HTMLButtonElement, { onClick: (
   },
 );
 
+export const ExpandableQuote: FC<{
+  quote: string;
+  as: 'blockquote' | 'p';
+  className?: string;
+  toggleClassName?: string;
+}> = ({ quote, as: QuoteElement, className, toggleClassName }) => {
+  const [expanded, setExpanded] = useState(false);
+  const quoteId = useId();
+  const shortened = shortenQuote(quote);
+  const isCut = shortened !== quote;
+
+  return (
+    <>
+      <QuoteElement id={quoteId} className={className}>
+        &quot;{expanded ? quote : shortened}&quot;
+      </QuoteElement>
+      {isCut && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={quoteId}
+          onClick={() => setExpanded((wasExpanded) => !wasExpanded)}
+          className={`min-h-6 self-start text-xs font-semibold underline hover:no-underline ${toggleClassName ?? ''}`}
+        >
+          {expanded ? 'Show less' : 'Show full quote'}
+        </button>
+      )}
+    </>
+  );
+};
+
 const ShareToGroupChat: FC<{
   messageId: string;
   onShare: (messageId: string) => Promise<UnpackShareOutcome>;
@@ -150,7 +181,7 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
         className="self-end max-w-[90%] rounded-2xl bg-[#F3D5DA] px-4 py-3 text-sm text-gray-900"
       >
         <p className="text-xs font-semibold uppercase tracking-wider mb-1 text-[#7F1D2D]">Unpack this</p>
-        <p>&quot;{shortenQuote(quote)}&quot;</p>
+        <ExpandableQuote quote={quote} as="p" toggleClassName="mt-1 text-[#7F1D2D]" />
       </div>
 
       <div

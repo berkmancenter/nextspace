@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { GroupChatUnpackCard } from '../../../components/messages/GroupChatUnpackCard';
 import { shortenQuote } from '../../../utils/unpackPassage';
@@ -98,7 +99,36 @@ describe('GroupChatUnpackCard', () => {
     expect(screen.queryByText(/word60/)).not.toBeInTheDocument();
   });
 
-  it('offers no follow-up or other buttons', () => {
+  it('opens and closes the full text of a cut quote', async () => {
+    const user = userEvent.setup();
+    const longQuote = Array.from({ length: 60 }, (_, index) => `word${index + 1}`).join(' ');
+    render(<GroupChatUnpackCard message={makeMessage({ quote: longQuote })} />);
+    const toggle = screen.getByRole('button', { name: 'Show full quote' });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(toggle);
+
+    expect(screen.getByText(`"${longQuote}"`)).toBeInTheDocument();
+    expect(toggle).toHaveAccessibleName('Show less');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await user.click(toggle);
+
+    expect(screen.getByText(`"${shortenQuote(longQuote)}"`)).toBeInTheDocument();
+  });
+
+  it('has no accessibility violations with a cut quote opened', async () => {
+    const user = userEvent.setup();
+    const longQuote = Array.from({ length: 60 }, (_, index) => `word${index + 1}`).join(' ');
+    const { container } = render(<GroupChatUnpackCard message={makeMessage({ quote: longQuote })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Show full quote' }));
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('offers no buttons when the quote fits', () => {
     render(<GroupChatUnpackCard message={makeMessage()} />);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();

@@ -139,6 +139,24 @@ describe('UnpackExplanationMessage', () => {
     expect(within(ask).queryByText(/word60/)).not.toBeInTheDocument();
   });
 
+  it("opens the full text of a cut quote in the participant's request", async () => {
+    const user = userEvent.setup();
+    const longQuote = Array.from({ length: 60 }, (_, index) => `word${index + 1}`).join(' ');
+    render(<UnpackExplanationMessage message={makeExplanationMessage({ quote: longQuote })} />);
+    const ask = screen.getByTestId('unpack-ask');
+
+    await user.click(within(ask).getByRole('button', { name: 'Show full quote' }));
+
+    expect(within(ask).getByText(`"${longQuote}"`)).toBeInTheDocument();
+    expect(within(ask).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('offers no quote toggle when the quote fits', () => {
+    render(<UnpackExplanationMessage message={makeExplanationMessage()} />);
+
+    expect(within(screen.getByTestId('unpack-ask')).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('has no accessibility violations', async () => {
     const { container } = render(<UnpackExplanationMessage message={makeExplanationMessage()} />);
 
