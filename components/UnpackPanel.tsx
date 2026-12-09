@@ -34,7 +34,7 @@ interface UnpackPanelProps {
   confirmIn: UnpackConfirmPlace;
   onSent: (status: 'sent' | 'pending') => void;
   onClose: (reason: UnpackCloseReason) => void;
-  /** Defaults to true. Only read when the panel mounts. */
+  /** Defaults to true. Read each time the panel opens a new passage. */
   focusOnOpen?: boolean;
 }
 
@@ -175,15 +175,32 @@ const passageCountLine = (chunks: TranscriptChunkText[], ids: string[]) => {
 };
 
 const UnpackPanelContent: FC<
-  Omit<UnpackPanelProps, 'focusOnOpen'> & { contentRef: (element: HTMLDivElement | null) => void }
-> = ({ contentRef, conversationId, transcriptPasscode, selection, chunks, confirmIn, onSent, onClose }) => {
+  Omit<UnpackPanelProps, 'focusOnOpen'> & {
+    focusOnOpen: boolean;
+    contentRef: (element: HTMLDivElement | null) => void;
+  }
+> = ({ focusOnOpen, contentRef, conversationId, transcriptPasscode, selection, chunks, confirmIn, onSent, onClose }) => {
   const botName = useBotName();
   const titleId = useId();
   const sendLabelId = useId();
   const sendHintId = useId();
+  const sectionRef = useRef<HTMLElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const [sendState, setSendState] = useState<UnpackSendState>({ phase: 'idle' });
+  const focusOnOpenRef = useRef(focusOnOpen);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    if (focusOnOpenRef.current) sectionRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const widened = widenSelection(chunks, selection);
   const passageIds = passageChunkIds(chunks, widened?.range ?? selection);
@@ -221,6 +238,8 @@ const UnpackPanelContent: FC<
     if (!widened || !canSend) return;
     setSendState({ phase: 'sending' });
     const outcome = await sendUnpackToPrivateChat(conversationId, widened.range, transcriptPasscode);
+    // The participant closed the panel or picked another passage while this was sending
+    if (!mountedRef.current) return;
     setSendState({ phase: 'done', outcome });
     if (!outcome.ok) return;
     onSent(outcome.status);
@@ -236,6 +255,7 @@ const UnpackPanelContent: FC<
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby={titleId}
       tabIndex={-1}
       data-unpack-panel
@@ -336,8 +356,8 @@ const UnpackPanelContent: FC<
 };
 
 /**
- * Berkie's preview of a transcript passage, in a resizable panel under the transcript. Mount it when a passage is
- * picked and unmount it on close; it takes focus when it mounts.
+ * Preview of a transcript passage, in a resizable panel under the transcript. Mount it when a passage is
+ * picked and unmount it on close.
  */
 export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props }) => {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -364,13 +384,6 @@ export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props
   const minSize = contentSize ?? PANEL_SIZE.unmeasuredMin;
   const shownSize = size === null ? (contentSize ?? PANEL_SIZE.initial) : Math.max(size, minSize);
   const onClose = props.onClose;
-  const focusOnOpenRef = useRef(focusOnOpen);
-
-  useEffect(() => {
-    if (focusOnOpenRef.current) {
-      rootRef.current?.querySelector<HTMLElement>('[data-unpack-panel]')?.focus({ preventScroll: true });
-    }
-  }, []);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape') return;
@@ -387,7 +400,12 @@ export const UnpackPanel: FC<UnpackPanelProps> = ({ focusOnOpen = true, ...props
       style={size === null ? { maxHeight: `${PANEL_SIZE.max}%` } : { flexBasis: `${shownSize}%` }}
     >
       <ResizeHandle handleRef={handleRef} size={shownSize} min={minSize} onResize={setSize} />
-      <UnpackPanelContent key={passageKey(props.selection)} contentRef={setContentElement} {...props} />
+      <UnpackPanelContent
+        key={passageKey(props.selection)}
+        focusOnOpen={focusOnOpen}
+        contentRef={setContentElement}
+        {...props}
+      />
     </div>
   );
 };

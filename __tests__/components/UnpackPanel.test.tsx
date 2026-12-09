@@ -74,6 +74,14 @@ const neverAnswerPreview = (sendResponse: unknown = { askId: 'ask-1', status: 's
     url.endsWith('/preview') ? new Promise(() => {}) : Promise.resolve(sendResponse),
   );
 
+const holdSend = () => {
+  let finishSending: (value: unknown) => void = () => {};
+  mockSendData.mockImplementation((url: string) =>
+    url.endsWith('/preview') ? new Promise(() => {}) : new Promise((resolve) => (finishSending = resolve)),
+  );
+  return () => act(async () => finishSending({ askId: 'ask-1', status: 'sent' }));
+};
+
 const passcode = 'transcript-passcode';
 const sendName = 'Send full description to my Private Chat';
 
@@ -82,7 +90,7 @@ const sendCalls = () => mockSendData.mock.calls.filter(([url]) => url.endsWith('
 
 function renderPanel(props: Partial<React.ComponentProps<typeof UnpackPanel>> = {}) {
   const handlers = { onClose: jest.fn(), onSent: jest.fn() };
-  const utils = render(
+  const tree = (overrides: Partial<React.ComponentProps<typeof UnpackPanel>> = {}) => (
     <div data-testid="transcript-body" style={{ display: 'flex', flexDirection: 'column' }}>
       <UnpackPanel
         conversationId="conv-1"
@@ -92,10 +100,13 @@ function renderPanel(props: Partial<React.ComponentProps<typeof UnpackPanel>> = 
         confirmIn="panel"
         {...handlers}
         {...props}
+        {...overrides}
       />
-    </div>,
+    </div>
   );
-  return { ...utils, ...handlers };
+  const utils = render(tree());
+  const rerenderPanel = (overrides: Partial<React.ComponentProps<typeof UnpackPanel>>) => utils.rerender(tree(overrides));
+  return { ...utils, ...handlers, rerenderPanel };
 }
 
 const sendFromPanel = async (user: ReturnType<typeof userEvent.setup>) =>
@@ -142,6 +153,26 @@ describe('UnpackPanel', () => {
       // Intl puts a narrow no-break space before AM and PM, which the text matcher reads as a plain space.
       const times = formatTimeRange(new Date(chunks[0].createdAt!), new Date(chunks[1].createdAt!)).replace(/\s/g, ' ');
       expect(screen.getByText(`2 passages · ${times}`)).toBeInTheDocument();
+    });
+
+    it('takes focus again when it moves to another passage that asks for it', () => {
+      neverAnswerPreview();
+      const { rerenderPanel } = renderPanel();
+      act(() => (document.activeElement as HTMLElement).blur());
+
+      rerenderPanel({ selection: wholeChunks('c2', 'c2') });
+
+      expect(screen.getByRole('region', { name: 'Unpack this with Berkie' })).toHaveFocus();
+    });
+
+    it('leaves focus where it is when the next passage does not ask for it', () => {
+      neverAnswerPreview();
+      const { rerenderPanel } = renderPanel();
+      act(() => (document.activeElement as HTMLElement).blur());
+
+      rerenderPanel({ selection: wholeChunks('c2', 'c2'), focusOnOpen: false });
+
+      expect(document.body).toHaveFocus();
     });
 
     it('leaves out the passage count for one passage', () => {
@@ -274,6 +305,33 @@ describe('UnpackPanel', () => {
       await waitFor(() => expect(onClose).toHaveBeenCalledWith('sent'));
       expect(onSent).toHaveBeenCalledWith('sent');
       expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('tells the page nothing when a send finishes after the preview closed', async () => {
+      const finishSending = holdSend();
+      const user = userEvent.setup();
+      const { onSent, onClose, unmount } = renderPanel({ confirmIn: 'privateChat' });
+
+      await sendFromPanel(user);
+      unmount();
+      await finishSending();
+
+      expect(onSent).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('leaves the next passage open when a send for the one before it finishes', async () => {
+      const finishSending = holdSend();
+      const user = userEvent.setup();
+      const { onSent, onClose, rerenderPanel } = renderPanel({ confirmIn: 'privateChat' });
+
+      await sendFromPanel(user);
+      rerenderPanel({ selection: wholeChunks('c2', 'c2') });
+      await finishSending();
+
+      expect(onSent).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: sendName })).not.toHaveAttribute('aria-disabled', 'true');
     });
 
     it('keeps the confirmation area on the page before sending, so screen readers announce it', () => {
