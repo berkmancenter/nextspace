@@ -2724,6 +2724,62 @@ describe('Transcript', () => {
       });
     });
 
+    describe('passages this participant unpacked', () => {
+      const FIRST_SENTENCE = 'We built on the Caselaw Access Project.';
+      const unpacked = {
+        messageId: 'card-1',
+        chunkIds: ['u1'],
+        range: { startMessageId: 'u1', startOffset: 0, endMessageId: 'u1', endOffset: FIRST_SENTENCE.length },
+      };
+      const chunkById = (id: string) => document.querySelector(`[data-message-id="${id}"]`) as HTMLElement;
+      const underlinedIn = (id: string) =>
+        Array.from(chunkById(id).querySelectorAll('[data-chunk-text] span')).map((span) => span.textContent);
+
+      it('labels and underlines them', async () => {
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} />);
+        await screen.findByText(unpackMessages[1].body);
+
+        expect(within(chunkById('u1')).getByText('Unpacked')).toBeInTheDocument();
+        expect(underlinedIn('u1')).toEqual([FIRST_SENTENCE]);
+        expect(within(chunkById('u2')).queryByText('Unpacked')).not.toBeInTheDocument();
+        expect(underlinedIn('u2')).toEqual([]);
+      });
+
+      it('labels only the first chunk of a passage that spans two', async () => {
+        const twoChunks = {
+          messageId: 'card-2',
+          chunkIds: ['u1', 'u2'],
+          range: { startMessageId: 'u1', startOffset: 40, endMessageId: 'u2', endOffset: 12 },
+        };
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[twoChunks]} />);
+        await waitFor(() => expect(chunkById('u2')).toBeInTheDocument());
+
+        expect(within(chunkById('u1')).getByText('Unpacked')).toBeInTheDocument();
+        expect(within(chunkById('u2')).queryByText('Unpacked')).not.toBeInTheDocument();
+        expect(underlinedIn('u1')).toEqual(['It has millions of decisions.']);
+        expect(underlinedIn('u2')).toEqual(['Precedential']);
+      });
+
+      it('says "Unpacking below" instead while the passage is picked again', async () => {
+        const user = setupUser();
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} />);
+        await screen.findByText(unpackMessages[1].body);
+
+        chunkById('u1').focus();
+        await user.keyboard('{Enter}');
+
+        expect(within(chunkById('u1')).getByText('Unpacking below')).toBeInTheDocument();
+        expect(within(chunkById('u1')).queryByText('Unpacked')).not.toBeInTheDocument();
+      });
+
+      it('has no accessibility violations', async () => {
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} />);
+        await screen.findByText(unpackMessages[1].body);
+
+        expect(await axe(chunkById('u1').parentElement!.parentElement!.parentElement!)).toHaveNoViolations();
+      });
+    });
+
     describe('Catch me up', () => {
       const header = () => screen.getByRole('heading', { name: 'LIVE TRANSCRIPT' }).closest('div.flex-shrink-0')!;
 

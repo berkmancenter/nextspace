@@ -1,5 +1,7 @@
 import {
   ChunkTextPiece,
+  PseudonymousMessage,
+  UnpackedPassage,
   TextSpan,
   TranscriptPassageRef,
   TranscriptChunkText,
@@ -307,3 +309,12 @@ export function splitChunkText(text: string, highlight: TextSpan | null, underli
     underlined: underlines.some((span) => covers(span, start)),
   }));
 }
+
+/** The passages behind the Private Chat cards among these messages. */
+export const unpackedPassagesIn = (messages: PseudonymousMessage[]): UnpackedPassage[] =>
+  messages.flatMap((message) => {
+    const body = message.body;
+    const isPassageCard = body?.type === 'unpack_explanation' && body.mode === 'passage';
+    if (!isPassageCard || !message.id || !Array.isArray(body.chunkIds) || body.chunkIds.length === 0) return [];
+    return [{ messageId: message.id, chunkIds: body.chunkIds, range: body.range }];
+  });

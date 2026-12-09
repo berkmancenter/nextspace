@@ -9,6 +9,7 @@ import {
   previewOpening,
   shortenQuote,
   splitChunkText,
+  unpackedPassagesIn,
   unpackErrorCopy,
   widenSelection,
   UNPACK_MAX_PASSAGE_CHARACTERS,
@@ -427,5 +428,26 @@ describe('splitChunkText', () => {
     expect(splitChunkText('Hello', { start: 2, end: 2 }, [])).toEqual([
       { text: 'Hello', highlighted: false, underlined: false },
     ]);
+  });
+});
+
+describe('unpackedPassagesIn', () => {
+  const range = { startMessageId: 'c1', startOffset: 0, endMessageId: 'c1', endOffset: 5 };
+  const message = (id: string, body: unknown) => ({ id, body }) as never;
+
+  it("lists each passage card's chunks and positions, keyed by the card", () => {
+    const cards = [message('card-1', { type: 'unpack_explanation', mode: 'passage', chunkIds: ['c1'], range })];
+
+    expect(unpackedPassagesIn(cards)).toEqual([{ messageId: 'card-1', chunkIds: ['c1'], range }]);
+  });
+
+  it('leaves out other messages and cards with no chunks', () => {
+    const messages = [
+      message('text', 'Hello'),
+      message('summary', { type: 'catch_up_summary', chunkIds: ['c1'] }),
+      message('empty', { type: 'unpack_explanation', mode: 'passage' }),
+    ];
+
+    expect(unpackedPassagesIn(messages)).toEqual([]);
   });
 });

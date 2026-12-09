@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EventAssistantRoom from '../../pages/assistant';
 import PresentationRoom from '../../pages/present';
@@ -3105,6 +3105,33 @@ describe('EventAssistantRoom', () => {
       await screen.findByText('A newer caption.');
 
       expect(mockChatPanelRenders[panel]).toBe(0);
+    });
+
+    it("labels passages from the participant's own Private Chat cards as Unpacked", async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      const card = {
+        id: 'card-1',
+        bodyType: 'json',
+        fromAgent: true,
+        channels: ['direct-user-123-agent-123'],
+        createdAt: '2025-10-17T10:45:00Z',
+        body: {
+          type: 'unpack_explanation',
+          mode: 'passage',
+          destination: 'privateChat',
+          chunkIds: [chunk.id],
+          range: { startMessageId: chunk.id, startOffset: 0, endMessageId: chunk.id, endOffset: chunk.body.length },
+        },
+      };
+      const loadTranscript = (RetrieveData as jest.Mock).getMockImplementation()!;
+      (RetrieveData as jest.Mock).mockImplementation((path: string) =>
+        path.includes('channel=direct-') ? Promise.resolve([card]) : loadTranscript(path),
+      );
+      await renderRoom();
+
+      const transcriptChunk = await waitFor(() => document.querySelector(`[data-message-id="${chunk.id}"]`)!);
+
+      await waitFor(() => expect(within(transcriptChunk as HTMLElement).getByText('Unpacked')).toBeInTheDocument());
     });
 
     it('offers the Unpacker on the transcript when the event turns it on', async () => {

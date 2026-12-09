@@ -22,7 +22,7 @@ import { getFeedbackEligibleMessages } from '../utils/feedbackEligibility';
 import { CheckAuthHeader, isFeatureEnabled, parseMessageBody } from '../utils/Helpers';
 import { withStoredChannels } from '../utils/presentationChannels';
 import { buildCatchUpRequest, chunksNamedIn, pickCatchUpChunks } from '../utils/catchUp';
-import { unpackErrorCopy } from '../utils/unpackPassage';
+import { unpackedPassagesIn, unpackErrorCopy } from '../utils/unpackPassage';
 import { shareUnpackToGroupChat } from '../hooks/useUnpackPreview';
 import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
 import { useStableCallback } from '../hooks/useStableCallback';
@@ -281,6 +281,7 @@ export function EventAssistantRoom({
   // Null until the transcript history loads, so a catch-up can't go out with an incomplete list.
   const transcriptChunks = unpackerOn && transcript.historyLoaded ? transcript.chunks : null;
   const privateChatChunks = usePrivateChatChunks(assistantMessages, transcriptChunks);
+  const unpackedPassages = useMemo(() => unpackedPassagesIn(assistantMessages), [assistantMessages]);
   const catchUpReady =
     unpackerOn &&
     !presentation &&
@@ -926,6 +927,7 @@ export function EventAssistantRoom({
                   <Transcript
                     category="assistant"
                     transcript={transcript}
+                    unpackedPassages={unpackedPassages}
                     conversationId={router.query.conversationId as string}
                     transcriptPasscode={transcriptPasscode}
                     hideToggle={presentation || (router.query.view !== 'preferences' && activeTab === 'transcript')}

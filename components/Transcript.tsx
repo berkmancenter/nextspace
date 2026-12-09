@@ -21,6 +21,7 @@ import {
   TranscriptFeedEvent,
   TranscriptFocus,
   TextSpan,
+  UnpackedPassage,
   TranscriptSelection,
   UnpackCloseReason,
   UnpackConfirmPlace,
@@ -53,6 +54,8 @@ interface TranscriptProps {
   focusTimeRange?: { start: Date; end: Date } | null;
   /** Scrolls to this passage, highlights it and moves keyboard focus to it, such as for a card's "Show in transcript". */
   focusPassage?: TranscriptFocus | null;
+  /** Passages this participant sent to Private Chat, labeled "Unpacked" and underlined. Never anyone else's. */
+  unpackedPassages?: UnpackedPassage[];
   /** The page's copy of the live transcript, from useTranscriptChunks. */
   transcript: TranscriptFeed;
   /** The ID of the conversation */
@@ -904,6 +907,12 @@ export function Transcript(props: TranscriptProps) {
                 const text = chunkText(message);
                 const canUnpack = unpackEnabled && !!message.id && isUnpackableText(text);
                 const highlight = shownFocus && message.id ? passageSpanIn(message.id, text.length, shownFocus) : null;
+                const unpackedHere = message.id
+                  ? (props.unpackedPassages ?? []).flatMap((passage) => {
+                      const span = passageSpanIn(message.id!, text.length, passage);
+                      return span ? [{ span, startsHere: passage.chunkIds[0] === message.id }] : [];
+                    })
+                  : [];
                 const isPicked = !!message.id && shownChunkIds.includes(message.id);
                 const isFirstPicked = isPicked && message.id === shownChunkIds[0];
                 const isLastPicked = isPicked && message.id === shownChunkIds[shownChunkIds.length - 1];
@@ -941,6 +950,13 @@ export function Transcript(props: TranscriptProps) {
                               : 'Unpacking below'}
                           </span>
                         )}
+                        {!isFirstPicked && unpackedHere.some(({ startsHere }) => startsHere) && (
+                          <span
+                            className={`rounded-full bg-[#C4B5FD] px-2 py-0.5 font-semibold text-[#200434] ${isPhone ? 'text-[11px]' : 'text-xs'}`}
+                          >
+                            Unpacked
+                          </span>
+                        )}
                         {isBot && (
                           <span
                             className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-semibold"
@@ -959,7 +975,7 @@ export function Transcript(props: TranscriptProps) {
                         {isPicked && unpackPick?.wholeChunks ? (
                           <mark className={HIGHLIGHT_CLASS}>{text}</mark>
                         ) : (
-                          <ChunkText text={text} highlight={highlight} underlines={[]} />
+                          <ChunkText text={text} highlight={highlight} underlines={unpackedHere.map(({ span }) => span)} />
                         )}
                       </p>
                     </div>
