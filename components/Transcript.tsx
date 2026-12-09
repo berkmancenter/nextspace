@@ -54,7 +54,10 @@ interface TranscriptProps {
   focusTimeRange?: { start: Date; end: Date } | null;
   /** Scrolls to this passage, highlights it and moves keyboard focus to it, such as for a card's "Show in transcript". */
   focusPassage?: TranscriptFocus | null;
-  /** Passages this participant sent to Private Chat, labeled "Unpacked" and underlined. Never anyone else's. */
+  /**
+   * Passages this participant sent to Private Chat, labeled "Unpacked" and underlined. Never anyone else's.
+   * Ignored in the presentation view, which the whole room reads.
+   */
   unpackedPassages?: UnpackedPassage[];
   /** The page's copy of the live transcript, from useTranscriptChunks. */
   transcript: TranscriptFeed;
@@ -171,6 +174,7 @@ export function Transcript(props: TranscriptProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const unpackEnabled = !!props.unpack && !props.presentation;
   const catchUp = unpackEnabled ? props.unpack?.catchUp : undefined;
+  const unpackedPassages = props.presentation ? [] : (props.unpackedPassages ?? []);
   const [unpackPick, setUnpackPick] = useState<UnpackPick | null>(null);
   const unpackOpenRef = useRef(false);
   unpackOpenRef.current = !!unpackPick;
@@ -911,7 +915,7 @@ export function Transcript(props: TranscriptProps) {
                 const canUnpack = unpackEnabled && !!message.id && isUnpackableText(text);
                 const highlight = shownFocus && message.id ? passageSpanIn(message.id, text.length, shownFocus) : null;
                 const unpackedHere = message.id
-                  ? (props.unpackedPassages ?? []).flatMap((passage) => {
+                  ? unpackedPassages.flatMap((passage) => {
                       const span = passageSpanIn(message.id!, text.length, passage);
                       return span ? [{ span, startsHere: passage.chunkIds[0] === message.id }] : [];
                     })

@@ -2797,6 +2797,14 @@ describe('Transcript', () => {
         expect(within(chunkById('u1')).queryByText('Unpacked')).not.toBeInTheDocument();
       });
 
+      it('leaves them off the presentation screen, which the whole room reads', async () => {
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} presentation />);
+        await screen.findByText(unpackMessages[1].body);
+
+        expect(within(chunkById('u1')).queryByText('Unpacked')).not.toBeInTheDocument();
+        expect(underlinedIn('u1')).toEqual([]);
+      });
+
       it('has no accessibility violations', async () => {
         render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} />);
         await screen.findByText(unpackMessages[1].body);
