@@ -2099,6 +2099,34 @@ describe('Transcript', () => {
       expect(panel()).not.toBeInTheDocument();
     });
 
+    it("keeps Escape on a chunk from reaching the page's own Escape handlers, such as leaving a slash command", async () => {
+      const user = setupUser();
+      const pageEscape = jest.fn();
+      window.addEventListener('keydown', pageEscape);
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+
+      chunkElement(unpackMessages[1].body).focus();
+      await user.keyboard('{Escape}');
+      window.removeEventListener('keydown', pageEscape);
+
+      expect(panel()).not.toBeInTheDocument();
+      expect(pageEscape).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }));
+    });
+
+    it('moves focus to the preview each time Enter opens another passage', async () => {
+      const user = setupUser();
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+
+      await openWithKeyboard(user, unpackMessages[0].body);
+
+      expect(chunkElement(unpackMessages[0].body)).toHaveAttribute('aria-pressed', 'true');
+      expect(panel()).toHaveFocus();
+    });
+
     it('puts the preview under the transcript, and gives the transcript its room back on close', async () => {
       const user = setupUser();
       render(<Transcript {...baseProps} unpack={{}} />);
@@ -2348,6 +2376,19 @@ describe('Transcript', () => {
         await openOverLiveTranscript(0);
 
         expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
+      });
+
+      it('lets go of the passage and Jump to latest when the Unpacker turns off, such as when the event ends', async () => {
+        const { list, addChunk, rerender } = await openOverLiveTranscript(-300);
+        await addChunk('u3', 'A new chunk arrives.');
+        fireEvent.scroll(list);
+        await screen.findByRole('button', { name: 'Jump to latest' });
+
+        rerender(<Transcript {...baseProps} />);
+
+        expect(panel()).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
+        expect(screen.queryByText('Unpacking below')).not.toBeInTheDocument();
       });
 
       it('offers Jump to latest once new captions push the newest one out of view', async () => {

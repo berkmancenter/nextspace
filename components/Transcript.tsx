@@ -285,8 +285,8 @@ export function Transcript(props: TranscriptProps) {
   };
 
   useEffect(() => {
-    if (!isOpen) closeUnpackQuietly();
-  }, [isOpen]);
+    if (!isOpen || !unpackEnabled) closeUnpackQuietly();
+  }, [isOpen, unpackEnabled]);
 
   useEffect(() => {
     if (!unpackPick) return;
@@ -389,6 +389,8 @@ export function Transcript(props: TranscriptProps) {
     }
     if (event.key === 'Escape' && unpackPick) {
       event.preventDefault();
+      // The page's own Escape listeners on window, such as leaving a slash command, would act on it too
+      event.stopPropagation();
       closeUnpack('escape');
       return;
     }
