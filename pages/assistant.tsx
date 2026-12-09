@@ -10,7 +10,7 @@ import { Api, RetrieveData, SendData, emitWithTokenRefresh, buildDirectChannels 
 import { components } from '../types';
 import { CatchUpNotice, ControlledInputConfig, PseudonymousMessage, FeedbackConfig } from '../types.internal';
 import { useConversationType, useSetBotName, useSetConversationType } from '../context/ConversationTypeContext';
-import { AuthType, UnpackShareOutcome } from '../types.internal';
+import { AuthType, UnpackSent, UnpackShareOutcome } from '../types.internal';
 import { trackConversationEvent, setUserId } from '../utils/analytics';
 import { Errors, ParamErrors, Transcript } from '../components/';
 import { NavigationBar } from '../components/NavigationBar';
@@ -24,6 +24,7 @@ import { withStoredChannels } from '../utils/presentationChannels';
 import { buildCatchUpRequest, pickCatchUpChunks } from '../utils/catchUp';
 import { unpackErrorCopy } from '../utils/unpackPassage';
 import { shareUnpackToGroupChat } from '../hooks/useUnpackPreview';
+import { UnpackSentBanner } from '../components/UnpackSentBanner';
 import TokenManagerDefault from '../utils/TokenManager';
 import { Alert, Button, Dialog, Snackbar } from '@mui/material';
 import { Info } from '@mui/icons-material';
@@ -288,6 +289,14 @@ export function EventAssistantRoom({
     setFocusPrivateChatInput(true);
     handleTabChange('assistant');
   };
+  const [unpackSentNotice, setUnpackSentNotice] = useState<UnpackSent | null>(null);
+  const handleUnpackSent = (sent: UnpackSent) => {
+    if (activeTab === 'transcript') setUnpackSentNotice(sent);
+    if (activeTab !== 'assistant') handleTabChange('assistant');
+  };
+  useEffect(() => {
+    if (!privateChatOnScreen) setUnpackSentNotice(null);
+  }, [privateChatOnScreen]);
   const [unpackShareOutcomes, setUnpackShareOutcomes] = useState<Record<string, UnpackShareOutcome>>({});
   const shareUnpackCard = async (messageId: string) => {
     const outcome = await shareUnpackToGroupChat(router.query.conversationId as string, messageId, {
@@ -866,10 +875,13 @@ export function EventAssistantRoom({
                     hideToggle={presentation || (router.query.view !== 'preferences' && activeTab === 'transcript')}
                     presentation={presentation}
                     onMessagesChange={unpackerOn ? setTranscriptChunks : undefined}
+                    // Bot stops sending explanations to Private Chat once the event ends
                     unpack={
-                      unpackerOn
+                      unpackerOn && eventStatus !== 'ended'
                         ? {
                             onOpenPrivateChat: privateChatOnScreen ? undefined : openPrivateChatFromUnpacker,
+                            onSent: handleUnpackSent,
+                            confirmIn: activeTab === 'transcript' ? 'privateChat' : 'panel',
                             catchUp: catchUpReady
                               ? {
                                   onCatchUp: () => catchUp(),
@@ -1001,6 +1013,15 @@ export function EventAssistantRoom({
                           onShareUnpackToGroupChat={unpackerOn ? shareUnpackCard : undefined}
                           onOpenGroupChatPost={openGroupChatPost}
                           unpackShareOutcomes={unpackShareOutcomes}
+                          notice={
+                            unpackSentNotice && (
+                              <UnpackSentBanner
+                                sent={unpackSentNotice}
+                                onBackToTranscript={() => handleTabChange('transcript')}
+                                onDismiss={() => setUnpackSentNotice(null)}
+                              />
+                            )
+                          }
                           messagesWithUnreadReplies={assistantMessagesWithUnreadReplies}
                           onMarkAsRead={(messageId) => {
                             setAssistantMessagesWithUnreadReplies((prev) => {

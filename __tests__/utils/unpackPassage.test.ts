@@ -1,6 +1,8 @@
 import {
-  alsoCoversLine,
   countWords,
+  nextTappedPassages,
+  passageChunkIds,
+  passageLimitNote,
   isPassageTooLong,
   passageKey,
   previewOpening,
@@ -232,17 +234,68 @@ describe('shortenQuote', () => {
   });
 });
 
-describe('alsoCoversLine', () => {
-  it('names the terms when there are several', () => {
-    expect(alsoCoversLine(3)).toBe('The full explanation also covers why it matters and 3 key terms.');
+describe('passageChunkIds', () => {
+  it('lists every chunk from the start of a selection to its end', () => {
+    expect(passageChunkIds(chunks, { startMessageId: 'c1', startOffset: 3, endMessageId: 'c3', endOffset: 4 })).toEqual([
+      'c1',
+      'c2',
+      'c3',
+    ]);
   });
 
-  it('uses the singular for one term', () => {
-    expect(alsoCoversLine(1)).toBe('The full explanation also covers why it matters and 1 key term.');
+  it('leaves out chunks with no words, since they add nothing to the passage', () => {
+    const withSilence = [chunks[0], { id: 'quiet', text: '  ' }, chunks[1]];
+
+    expect(passageChunkIds(withSilence, { startMessageId: 'c1', startOffset: 0, endMessageId: 'c2', endOffset: 4 })).toEqual(
+      ['c1', 'c2'],
+    );
   });
 
-  it('leaves out terms when there are none', () => {
-    expect(alsoCoversLine(0)).toBe('The full explanation also covers why it matters.');
+  it('lists nothing when a chunk is no longer on the page', () => {
+    expect(passageChunkIds(chunks, { startMessageId: 'gone', startOffset: 0, endMessageId: 'c2', endOffset: 4 })).toEqual(
+      [],
+    );
+  });
+});
+
+describe('nextTappedPassages', () => {
+  const order = ['a', 'b', 'c', 'd', 'e'];
+
+  it('selects the first passage tapped', () => {
+    expect(nextTappedPassages([], 'c', order)).toEqual({ ids: ['c'], overLimit: false });
+  });
+
+  it.each([
+    ['after', 'd', ['c', 'd']],
+    ['before', 'b', ['b', 'c']],
+  ])('adds the passage right %s the selected one, in spoken order', (_side, tapped, expected) => {
+    expect(nextTappedPassages(['c'], tapped, order)).toEqual({ ids: expected, overLimit: false });
+  });
+
+  it('starts a new selection when the tapped passage is not next to the selection', () => {
+    expect(nextTappedPassages(['b', 'c'], 'e', order)).toEqual({ ids: ['e'], overLimit: false });
+  });
+
+  it.each(['a', 'd'])('keeps the selection and flags the limit when %s would make one passage too many', (tapped) => {
+    expect(nextTappedPassages(['b', 'c'], tapped, order)).toEqual({ ids: ['b', 'c'], overLimit: true });
+  });
+
+  it('unselects a selected passage that is tapped again', () => {
+    expect(nextTappedPassages(['b', 'c'], 'b', order)).toEqual({ ids: ['c'], overLimit: false });
+    expect(nextTappedPassages(['c'], 'c', order)).toEqual({ ids: [], overLimit: false });
+  });
+
+  it('starts over from the tapped passage when the selection is no longer on the page', () => {
+    expect(nextTappedPassages(['gone'], 'b', order)).toEqual({ ids: ['b'], overLimit: false });
+  });
+});
+
+describe('passageLimitNote', () => {
+  it('names the limit and suggests other ways to get the explanation', () => {
+    expect(passageLimitNote('Berkie')).toEqual({
+      title: 'Berkie can unpack up to 2 passages at a time.',
+      detail: 'Unpack these first, then pick the next ones. Or ask Berkie about any part of the talk in your Private Chat.',
+    });
   });
 });
 
@@ -250,6 +303,15 @@ describe('unpackErrorCopy', () => {
   it('asks for a shorter passage when the selection is too long, and blocks sending it', () => {
     expect(unpackErrorCopy('selectionTooLong', 'Berkie')).toEqual({
       message: 'Select a shorter passage.',
+      canRetry: false,
+      canSend: false,
+    });
+  });
+
+  it('explains the passage limit when the server refuses too many passages, and blocks sending', () => {
+    expect(unpackErrorCopy('tooManyPassages', 'Juniper')).toEqual({
+      message:
+        'Juniper can unpack up to 2 passages at a time. Unpack these first, then pick the next ones. Or ask Juniper about any part of the talk in your Private Chat.',
       canRetry: false,
       canSend: false,
     });

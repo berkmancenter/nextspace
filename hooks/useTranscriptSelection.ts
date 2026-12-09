@@ -65,14 +65,14 @@ export const KEYBOARD_SELECTION_SETTLE_MS = 1000;
 
 /**
  * Calls onSelect when the participant highlights at least UNPACK_MIN_WORDS words of the transcript.
- * Mouse selections report on release, so the popover doesn't chase the pointer. Keyboard ones report once they
+ * Mouse selections report on release, so the preview doesn't chase the pointer. Keyboard ones report once they
  * hold still for KEYBOARD_SELECTION_SETTLE_MS, so each Shift+Arrow press doesn't ask for its own preview.
- * A press that leaves the selection unchanged reports nothing, so clicking the highlight doesn't reopen the popover.
+ * A press that leaves the selection unchanged reports nothing, so clicking the highlight doesn't reopen the preview.
  */
 export function useTranscriptSelection(
   containerRef: RefObject<HTMLElement | null>,
   enabled: boolean,
-  onSelect: (selection: TranscriptSelection) => void,
+  onSelect: (selection: TranscriptSelection, via: 'pointer' | 'keyboard') => void,
 ) {
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -84,9 +84,9 @@ export function useTranscriptSelection(
     let endsAtPress: SelectionEnds | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const report = () => {
+    const report = (via: 'pointer' | 'keyboard') => {
       const result = readTranscriptSelection(container, window.getSelection());
-      if (result && countWords(result.text) >= UNPACK_MIN_WORDS) onSelectRef.current(result);
+      if (result && countWords(result.text) >= UNPACK_MIN_WORDS) onSelectRef.current(result, via);
     };
     const handlePointerDown = (event: PointerEvent) => {
       // A right-click's release can go to the context menu instead, which would leave pointerIsDown stuck on.
@@ -98,7 +98,7 @@ export function useTranscriptSelection(
     const handlePointerUp = () => {
       if (!pointerIsDown) return;
       pointerIsDown = false;
-      if (!sameEnds(endsAtPress, selectionEnds(window.getSelection()))) report();
+      if (!sameEnds(endsAtPress, selectionEnds(window.getSelection()))) report('pointer');
     };
     const handlePointerCancel = () => {
       pointerIsDown = false;
@@ -106,7 +106,7 @@ export function useTranscriptSelection(
     const handleSelectionChange = () => {
       if (pointerIsDown) return;
       clearTimeout(settleTimer);
-      settleTimer = setTimeout(report, KEYBOARD_SELECTION_SETTLE_MS);
+      settleTimer = setTimeout(() => report('keyboard'), KEYBOARD_SELECTION_SETTLE_MS);
     };
 
     document.addEventListener('pointerdown', handlePointerDown);

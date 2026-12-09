@@ -126,6 +126,14 @@ describe('AssistantChatPanel', () => {
     expect(screen.getByTestId('message-input')).toHaveAttribute('data-focus-on-mount', 'true');
   });
 
+  it('shows a notice above the messages, outside the live message list', () => {
+    render(<AssistantChatPanel {...baseProps} notice={<p>Full description sent here</p>} />);
+
+    const notice = screen.getByText('Full description sent here');
+    expect(notice.closest('[aria-live]')).toBeNull();
+    expect(notice.compareDocumentPosition(screen.getByText(/Welcome to/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('renders assistant messages', () => {
     const messages = [
       {

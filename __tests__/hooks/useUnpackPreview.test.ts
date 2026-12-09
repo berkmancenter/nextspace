@@ -186,7 +186,7 @@ describe('sendUnpackToPrivateChat', () => {
     expect(await sendUnpackToPrivateChat('conv-1', range, passcode)).toEqual({ ok: false, reason: 'noPrivateChat' });
   });
 
-  it('logs a refused send with its reason, even when no popover is left to show it', async () => {
+  it('logs a refused send with its reason, even when no preview is left to show it', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockSendData.mockResolvedValue({ error: true, status: 403, reason: 'unpackerOff' });
 

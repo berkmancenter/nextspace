@@ -99,24 +99,10 @@ describe('UnpackExplanationMessage', () => {
     expect(screen.queryByRole('term')).not.toBeInTheDocument();
   });
 
-  it("says that Berkie doesn't check whether the claim is correct", () => {
+  it('adds no note about checking claims under the card', () => {
     render(<UnpackExplanationMessage message={makeExplanationMessage()} />);
 
-    expect(
-      screen.getByText("Berkie unpacks what the speaker said. It doesn't check whether the claim is correct."),
-    ).toBeInTheDocument();
-  });
-
-  it("names the event's assistant in the note about checking claims", () => {
-    render(
-      <ConversationTypeProvider initialBotName="Juniper">
-        <UnpackExplanationMessage message={makeExplanationMessage()} />
-      </ConversationTypeProvider>,
-    );
-
-    expect(
-      screen.getByText("Juniper unpacks what the speaker said. It doesn't check whether the claim is correct."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/check whether the claim is correct/)).not.toBeInTheDocument();
   });
 
   it('shows every term when the same term appears twice', () => {

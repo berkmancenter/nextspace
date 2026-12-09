@@ -3023,7 +3023,7 @@ describe('EventAssistantRoom', () => {
   });
 
   describe('Unpacker', () => {
-    const TIP = 'Lost the thread? Select any passage and Berkie will unpack it while you keep listening.';
+    const TIP = 'Select any passage and Berkie will unpack it while you keep listening.';
     const chunk = {
       id: 'chunk-1',
       channels: ['transcript'],
@@ -3031,8 +3031,13 @@ describe('EventAssistantRoom', () => {
       body: 'Precedential weight concentrates in a few circuits.',
     };
 
-    const withUnpacker = (features: { name: string; enabled?: boolean }[], typeDefault = false) => {
+    const withUnpacker = (
+      features: { name: string; enabled?: boolean }[],
+      typeDefault = false,
+      conversation: Record<string, unknown> = {},
+    ) => {
       (createConversationFromData as jest.Mock).mockResolvedValue({
+        ...conversation,
         agents: [{ id: 'agent-123', agentType: 'eventAssistant' }],
         features,
         type: {
@@ -3081,6 +3086,22 @@ describe('EventAssistantRoom', () => {
       expect(screen.queryByText(TIP)).not.toBeInTheDocument();
     });
 
+    it("hides the Unpacker once the event has ended, since Berkie can't send explanations then", async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }], false, {
+        active: false,
+        endTime: new Date(Date.now() - 60 * 60 * 1000).toISOString(), // 1 hour ago
+      });
+      const user = userEvent.setup();
+      await renderRoom();
+      const chunkElement = (await screen.findByText(chunk.body)).closest('[data-message-id]') as HTMLElement;
+
+      chunkElement.focus();
+      await user.keyboard('{Enter}');
+
+      expect(screen.queryByText(TIP)).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /Unpack this with/ })).not.toBeInTheDocument();
+    });
+
     it('hides the Unpacker on the presentation screen', async () => {
       withUnpacker([{ name: 'unpacker', enabled: true }]);
       await act(async () => {
@@ -3092,39 +3113,93 @@ describe('EventAssistantRoom', () => {
       expect(screen.queryByText(TIP)).not.toBeInTheDocument();
     });
 
-    it('opens Private Chat from the popover after sending from Group Chat', async () => {
-      withUnpacker([{ name: 'unpacker', enabled: true }]);
-      (SendData as jest.Mock).mockImplementation((path: string) =>
-        path.endsWith('/send') ? Promise.resolve({ askId: 'ask-1', status: 'sent' }) : new Promise(() => {}),
-      );
-      const user = userEvent.setup();
-      await renderRoom();
+    const SEND = 'Send full description to my Private Chat';
+    const sendFromTranscript = async (user: ReturnType<typeof userEvent.setup>) => {
       const chunkElement = (await screen.findByText(chunk.body)).closest('[data-message-id]') as HTMLElement;
-
       chunkElement.focus();
       await user.keyboard('{Enter}');
-      await user.click(screen.getByRole('button', { name: 'Send to my Private Chat' }));
-      await user.click(await screen.findByRole('button', { name: 'Open Private Chat' }));
-
-      expect(await screen.findByPlaceholderText('Enter your message here')).toBeInTheDocument();
-    });
-
-    it('leaves out Open Private Chat when Private Chat is already beside the transcript', async () => {
-      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      await user.click(screen.getByRole('button', { name: SEND }));
+    };
+    const privateChat = () => screen.queryByText(/Ask Berkie any questions about the event/);
+    const sendSucceeds = () =>
       (SendData as jest.Mock).mockImplementation((path: string) =>
         path.endsWith('/send') ? Promise.resolve({ askId: 'ask-1', status: 'sent' }) : new Promise(() => {}),
       );
+
+    it('opens Private Chat beside the transcript after sending from Group Chat, leaving focus on the confirmation', async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      sendSucceeds();
+      const user = userEvent.setup();
+      await renderRoom();
+
+      await sendFromTranscript(user);
+
+      expect(await screen.findByText('Full description sent to your Private Chat')).toBeInTheDocument();
+      expect(privateChat()).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Enter your message here')).not.toHaveFocus();
+    });
+
+    it('keeps Private Chat open beside the transcript after sending', async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      sendSucceeds();
       const user = userEvent.setup();
       await renderRoom();
       await user.click(screen.getAllByLabelText('Private Chat')[0]);
-      const chunkElement = (await screen.findByText(chunk.body)).closest('[data-message-id]') as HTMLElement;
 
-      chunkElement.focus();
-      await user.keyboard('{Enter}');
-      await user.click(screen.getByRole('button', { name: 'Send to my Private Chat' }));
+      await sendFromTranscript(user);
 
-      expect(await screen.findByText('Your explanation is in your Private Chat.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Open Private Chat' })).not.toBeInTheDocument();
+      expect(await screen.findByText('Full description sent to your Private Chat')).toBeInTheDocument();
+      expect(privateChat()).toBeInTheDocument();
+      expect(screen.queryByText('Full description sent here')).not.toBeInTheDocument();
+    });
+
+    it('switches from the Transcript tab to Private Chat with a note, and goes back to unpack another', async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      sendSucceeds();
+      const user = userEvent.setup();
+      await renderRoom();
+      await user.click(screen.getAllByLabelText('Transcript')[0]);
+
+      await sendFromTranscript(user);
+
+      expect(await screen.findByText('Full description sent here')).toBeInTheDocument();
+      expect(privateChat()).toBeInTheDocument();
+      expect(screen.queryByText('Full description sent to your Private Chat')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Back to transcript' }));
+
+      expect(privateChat()).not.toBeInTheDocument();
+      expect(screen.queryByText('Full description sent here')).not.toBeInTheDocument();
+    });
+
+    it('drops the note when Private Chat is left, so it does not come back later', async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      sendSucceeds();
+      const user = userEvent.setup();
+      await renderRoom();
+      await user.click(screen.getAllByLabelText('Transcript')[0]);
+      await sendFromTranscript(user);
+      await screen.findByText('Full description sent here');
+
+      await user.click(screen.getAllByLabelText('Resources')[0]);
+      await user.click(screen.getAllByLabelText('Private Chat')[0]);
+
+      expect(privateChat()).toBeInTheDocument();
+      expect(screen.queryByText('Full description sent here')).not.toBeInTheDocument();
+    });
+
+    it('drops the note when it is dismissed', async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      sendSucceeds();
+      const user = userEvent.setup();
+      await renderRoom();
+      await user.click(screen.getAllByLabelText('Transcript')[0]);
+      await sendFromTranscript(user);
+
+      await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
+
+      expect(screen.queryByText('Full description sent here')).not.toBeInTheDocument();
+      expect(privateChat()).toBeInTheDocument();
     });
   });
 

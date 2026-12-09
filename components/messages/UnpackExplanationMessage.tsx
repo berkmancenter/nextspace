@@ -167,7 +167,6 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
   shareOutcome,
   pseudonym,
 }) => {
-  const botName = useBotName();
   const { quote, passage, whatTheyreSaying, whyItMatters, terms, destination, groupChatShare, sharingDisabled } =
     message.body as UnpackExplanation;
   // A share made on this visit is newer than what the card had when it loaded
@@ -228,10 +227,6 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
             pseudonym={pseudonym}
           />
         )}
-
-        <p className="px-4 py-2 bg-white border-t border-[#D1C4E9] text-xs text-gray-600">
-          {botName} unpacks what the speaker said. It doesn&apos;t check whether the claim is correct.
-        </p>
       </div>
     </div>
   );
