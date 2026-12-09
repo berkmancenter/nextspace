@@ -215,8 +215,14 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
 
   // Runs after the auto-scroll above, so the card stays in view.
   const focusMessageLoaded = !!focusMessageId && parentMessages.some((message) => message.id === focusMessageId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!focusMessageId || !focusMessageLoaded) return;
+    if (!focusMessageId) return;
+    // The control that sent the reader here is gone, so focus waits on the heading rather than the page.
+    if (!focusMessageLoaded) {
+      headingRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const element = document.getElementById(privateChatMessageElementId(focusMessageId));
     element?.scrollIntoView({ block: 'center' });
     element?.focus({ preventScroll: true });
@@ -490,7 +496,11 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
           <div className="flex flex-col items-start gap-4 pb-2" aria-live="assertive">
             {/* Panel title and subtitle */}
             <div className="w-full pt-4 pb-2">
-              <h2 className="text-xl font-bold uppercase tracking-wide text-gray-900">
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                className="text-xl font-bold uppercase tracking-wide text-gray-900 focus:outline-none focus-visible:outline-2 focus-visible:outline-[#4845D2]"
+              >
                 Welcome to&nbsp;
                 <span className="text-medium-slate-blue">{eventName || 'Your Event'}</span>
                 &nbsp;

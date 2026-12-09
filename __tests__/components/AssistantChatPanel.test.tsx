@@ -2198,6 +2198,12 @@ describe('AssistantChatPanel', () => {
 
         await waitFor(() => expect(screen.getByTestId('unpack-explanation-message').parentElement).toHaveFocus());
       });
+
+      it("holds focus in Private Chat while the card hasn't loaded, so it doesn't fall to the page", async () => {
+        render(<AssistantChatPanel {...baseProps} messages={[]} focusMessageId="answer-1" />);
+
+        await waitFor(() => expect(screen.getByRole('heading', { name: /Welcome to/ })).toHaveFocus());
+      });
     });
 
     describe('Show in transcript', () => {
