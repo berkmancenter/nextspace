@@ -19,6 +19,8 @@ import {
   TranscriptChunkText,
   TranscriptFeed,
   TranscriptFeedEvent,
+  TranscriptFocus,
+  TextSpan,
   TranscriptSelection,
   UnpackCloseReason,
   UnpackConfirmPlace,
@@ -37,11 +39,20 @@ import { PRESENTATION_TEXT } from '../utils/presentationText';
 import { useBotName } from '../context/ConversationTypeContext';
 import { useTranscriptSelection } from '../hooks/useTranscriptSelection';
 import { UnpackPanel } from './UnpackPanel';
-import { nextTappedPassages, passageChunkIds, passageLimitNote, UNPACK_MAX_PASSAGES } from '../utils/unpackPassage';
+import {
+  nextTappedPassages,
+  passageChunkIds,
+  passageLimitNote,
+  passageSpanIn,
+  splitChunkText,
+  UNPACK_MAX_PASSAGES,
+} from '../utils/unpackPassage';
 
 interface TranscriptProps {
   /** The time range to focus on in the transcript */
   focusTimeRange?: { start: Date; end: Date } | null;
+  /** Scrolls to this passage, highlights it and moves keyboard focus to it, such as for a card's "Show in transcript". */
+  focusPassage?: TranscriptFocus | null;
   /** The page's copy of the live transcript, from useTranscriptChunks. */
   transcript: TranscriptFeed;
   /** The ID of the conversation */
@@ -106,6 +117,35 @@ const PHONE_WIDTH_QUERY = '(max-width: 1023.98px)';
 // A finger that moves further than this between press and release was scrolling, not tapping.
 const TAP_MOVE_TOLERANCE_PX = 10;
 
+const HIGHLIGHT_CLASS =
+  'rounded-[3px] bg-[#4845D2] px-0.5 py-px text-white shadow-[0_0_0_2px_#A5B4FC] [box-decoration-break:clone]';
+
+const ChunkText = ({
+  text,
+  highlight,
+  underlines,
+}: {
+  text: string;
+  highlight: TextSpan | null;
+  underlines: TextSpan[];
+}) => (
+  <>
+    {splitChunkText(text, highlight, underlines).map((piece, i) =>
+      piece.highlighted ? (
+        <mark key={i} className={HIGHLIGHT_CLASS}>
+          {piece.text}
+        </mark>
+      ) : piece.underlined ? (
+        <span key={i} className="underline decoration-[#A5B4FC] decoration-2 underline-offset-4">
+          {piece.text}
+        </span>
+      ) : (
+        piece.text
+      ),
+    )}
+  </>
+);
+
 export function Transcript(props: TranscriptProps) {
   const botName = useBotName();
   const { chunks: messages, transcriptActive, listen } = props.transcript;
@@ -135,6 +175,8 @@ export function Transcript(props: TranscriptProps) {
   // The one chunk Tab reaches; the arrow keys move between the rest.
   const [activeChunkId, setActiveChunkId] = useState<string | null>(null);
   const unpackHintId = useId();
+  const [shownFocus, setShownFocus] = useState<TranscriptFocus | null>(null);
+  const scrolledToFocusRef = useRef<number | null>(null);
 
   // Use visibility-aware duration hooks
   const transcriptOpenDuration = useVisibilityAwareDuration();
@@ -282,6 +324,10 @@ export function Transcript(props: TranscriptProps) {
     });
     observer.observe(root);
     return () => observer.disconnect();
+  }, [hasUnpackPick]);
+
+  useEffect(() => {
+    if (hasUnpackPick) setShownFocus(null);
   }, [hasUnpackPick]);
 
   const followingLiveAtUnpackOpenRef = useRef(false);
@@ -651,6 +697,29 @@ export function Transcript(props: TranscriptProps) {
     };
   }, [isOpen, handleScroll]);
 
+  useEffect(() => {
+    if (!props.focusPassage) return;
+    if (!isOpen) setIsOpen(true);
+    closeUnpackQuietly();
+    setShownFocus(props.focusPassage);
+    trackConversationEvent(props.conversationId, getCategory(), 'scroll_to_focus', 'passage');
+    // The request ID stands in for the passage, so following the same link twice scrolls to it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.focusPassage?.requestId]);
+
+  // Waits for the chunk too, which may still be loading when Private Chat asks for it.
+  useEffect(() => {
+    if (!shownFocus || !isOpen || scrolledToFocusRef.current === shownFocus.requestId) return;
+    const firstId = shownFocus.chunkIds.find((id) => chunkElement(id));
+    if (!firstId) return;
+    scrolledToFocusRef.current = shownFocus.requestId;
+    const element = chunkElement(firstId)!;
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Without preventScroll, focusing jumps straight to the chunk and cuts the smooth scroll short.
+    element.focus({ preventScroll: true });
+    setActiveChunkId(firstId);
+  }, [shownFocus, isOpen, messages]);
+
   // Effect: When focusTimeRange changes → auto-open + highlight + scroll to focus
   useEffect(() => {
     if (!props.focusTimeRange) {
@@ -832,7 +901,9 @@ export function Transcript(props: TranscriptProps) {
             <div>
               {messages.map((message, i) => {
                 const isBot = message.fromAgent;
-                const canUnpack = unpackEnabled && !!message.id && isUnpackableText(chunkText(message));
+                const text = chunkText(message);
+                const canUnpack = unpackEnabled && !!message.id && isUnpackableText(text);
+                const highlight = shownFocus && message.id ? passageSpanIn(message.id, text.length, shownFocus) : null;
                 const isPicked = !!message.id && shownChunkIds.includes(message.id);
                 const isFirstPicked = isPicked && message.id === shownChunkIds[0];
                 const isLastPicked = isPicked && message.id === shownChunkIds[shownChunkIds.length - 1];
@@ -843,6 +914,7 @@ export function Transcript(props: TranscriptProps) {
                       id={`transcript-message-${message.id}`}
                       data-message-id={message.id}
                       className={`mb-4 ${focusedMessageIds.includes(message.id!) ? 'bg-nx-focus-row dark:shadow-[inset_4px_0_0_var(--nx-border-interactive)]' : ''} ${canUnpack ? `rounded ${isPhone ? 'cursor-pointer' : 'cursor-text'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white` : ''}`}
+                      {...(!canUnpack && highlight && { tabIndex: -1 })}
                       {...(canUnpack && {
                         tabIndex: message.id === tabStopChunkId ? 0 : -1,
                         role: 'button',
@@ -885,11 +957,9 @@ export function Transcript(props: TranscriptProps) {
                         style={props.presentation ? PRESENTATION_TEXT.message : undefined}
                       >
                         {isPicked && unpackPick?.wholeChunks ? (
-                          <mark className="rounded-[3px] bg-[#4845D2] px-0.5 py-px text-white shadow-[0_0_0_2px_#A5B4FC] [box-decoration-break:clone]">
-                            {chunkText(message)}
-                          </mark>
+                          <mark className={HIGHLIGHT_CLASS}>{text}</mark>
                         ) : (
-                          chunkText(message)
+                          <ChunkText text={text} highlight={highlight} underlines={[]} />
                         )}
                       </p>
                     </div>

@@ -3,10 +3,12 @@ import {
   nextTappedPassages,
   passageChunkIds,
   passageLimitNote,
+  passageSpanIn,
   isPassageTooLong,
   passageKey,
   previewOpening,
   shortenQuote,
+  splitChunkText,
   unpackErrorCopy,
   widenSelection,
   UNPACK_MAX_PASSAGE_CHARACTERS,
@@ -374,5 +376,56 @@ describe('unpackErrorCopy', () => {
       canRetry: false,
       canSend: false,
     });
+  });
+});
+
+describe('passageSpanIn', () => {
+  const range = { startMessageId: 'c1', startOffset: 4, endMessageId: 'c3', endOffset: 7 };
+  const passage = { chunkIds: ['c1', 'c2', 'c3'], range };
+
+  it('starts at the start position in the first chunk and runs to its end', () => {
+    expect(passageSpanIn('c1', 20, passage)).toEqual({ start: 4, end: 20 });
+  });
+
+  it('covers a chunk in the middle whole', () => {
+    expect(passageSpanIn('c2', 12, passage)).toEqual({ start: 0, end: 12 });
+  });
+
+  it('stops at the end position in the last chunk', () => {
+    expect(passageSpanIn('c3', 30, passage)).toEqual({ start: 0, end: 7 });
+  });
+
+  it('covers every chunk whole without a range', () => {
+    expect(passageSpanIn('c2', 12, { chunkIds: ['c2'] })).toEqual({ start: 0, end: 12 });
+  });
+
+  it('leaves out a chunk the passage does not name', () => {
+    expect(passageSpanIn('c4', 12, passage)).toBeNull();
+  });
+
+  it('keeps positions inside a chunk whose saved text got shorter', () => {
+    expect(passageSpanIn('c3', 5, passage)).toEqual({ start: 0, end: 5 });
+  });
+});
+
+describe('splitChunkText', () => {
+  it('returns the whole text as one plain piece with nothing to mark', () => {
+    expect(splitChunkText('Hello world', null, [])).toEqual([
+      { text: 'Hello world', highlighted: false, underlined: false },
+    ]);
+  });
+
+  it('splits at the edges of a highlight and an overlapping underline', () => {
+    expect(splitChunkText('Hello big world', { start: 6, end: 15 }, [{ start: 0, end: 9 }])).toEqual([
+      { text: 'Hello ', highlighted: false, underlined: true },
+      { text: 'big', highlighted: true, underlined: true },
+      { text: ' world', highlighted: true, underlined: false },
+    ]);
+  });
+
+  it('ignores empty spans', () => {
+    expect(splitChunkText('Hello', { start: 2, end: 2 }, [])).toEqual([
+      { text: 'Hello', highlighted: false, underlined: false },
+    ]);
   });
 });

@@ -785,3 +785,31 @@ export interface TranscriptFeed {
   /** Returns a function that removes the listener. */
   listen: (listener: (event: TranscriptFeedEvent) => void) => () => void;
 }
+
+/** Transcript chunks, oldest first, and where a passage starts and ends inside them. Without a range, every chunk is whole. */
+export interface TranscriptPassageRef {
+  chunkIds: string[];
+  range?: UnpackSelection;
+}
+
+/** Asks the transcript to scroll to a passage and highlight it. A new requestId repeats the same request. */
+export interface TranscriptFocus extends TranscriptPassageRef {
+  requestId: number;
+}
+
+/** A passage this participant sent to their Private Chat, and the card it became. */
+export interface UnpackedPassage extends TranscriptPassageRef {
+  messageId: string;
+}
+
+/** Character positions in one chunk's text, end exclusive. */
+export interface TextSpan {
+  start: number;
+  end: number;
+}
+
+export interface ChunkTextPiece {
+  text: string;
+  highlighted: boolean;
+  underlined: boolean;
+}

@@ -1,4 +1,13 @@
-import { TranscriptChunkText, UnpackErrorCopy, UnpackErrorReason, UnpackSelection, WidenedPassage } from '../types.internal';
+import {
+  ChunkTextPiece,
+  TextSpan,
+  TranscriptPassageRef,
+  TranscriptChunkText,
+  UnpackErrorCopy,
+  UnpackErrorReason,
+  UnpackSelection,
+  WidenedPassage,
+} from '../types.internal';
 
 /** Matches the server's limit (llm_engine UNPACK_PASSAGE_MAX_CHARACTERS) on the widened quote. */
 export const UNPACK_MAX_PASSAGE_CHARACTERS = 2000;
@@ -273,4 +282,28 @@ export function unpackShareErrorCopy(
     };
   }
   return unpackErrorCopy(reason, botName);
+}
+
+/**
+ * Where a passage sits inside one chunk's text, or null when the passage doesn't include that chunk. Positions are
+ * kept inside the text, since a chunk hidden after the card was written comes back with no text.
+ */
+export function passageSpanIn(chunkId: string, textLength: number, passage: TranscriptPassageRef): TextSpan | null {
+  if (!passage.chunkIds.includes(chunkId)) return null;
+  const { range } = passage;
+  const start = range?.startMessageId === chunkId ? range.startOffset : 0;
+  const end = range?.endMessageId === chunkId ? range.endOffset : textLength;
+  return { start: Math.min(start, textLength), end: Math.min(end, textLength) };
+}
+
+/** Cuts a chunk's text wherever the highlight or an underline starts or ends. */
+export function splitChunkText(text: string, highlight: TextSpan | null, underlines: TextSpan[]): ChunkTextPiece[] {
+  const spans = [highlight, ...underlines].filter((span): span is TextSpan => !!span && span.start < span.end);
+  const cuts = [...new Set([0, text.length, ...spans.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
+  const covers = (span: TextSpan | null, position: number) => !!span && span.start <= position && position < span.end;
+  return cuts.slice(0, -1).map((start, i) => ({
+    text: text.slice(start, cuts[i + 1]),
+    highlighted: covers(highlight, start),
+    underlined: underlines.some((span) => covers(span, start)),
+  }));
 }

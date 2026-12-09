@@ -9,6 +9,7 @@ import { RetrieveData, SendData } from '../../utils';
 import { trackConversationEvent, trackFeatureUsage } from '../../utils/analytics';
 import { ConversationTypeProvider } from '../../context/ConversationTypeContext';
 import { formatTime } from '../../utils/catchUp';
+import { TranscriptFocus } from '../../types.internal';
 
 jest.mock('../../utils', () => ({
   RetrieveData: jest.fn(),
@@ -2652,6 +2653,75 @@ describe('Transcript', () => {
       // The header's recording dot has its own axe finding, outside the Unpacker
       expect(await axe(scrollingList.parentElement!)).toHaveNoViolations();
       expect(await axe(container.querySelector('[data-unpack-panel-root]')!)).toHaveNoViolations();
+    });
+
+    describe('showing a passage from Private Chat', () => {
+      const FIRST_SENTENCE = 'We built on the Caselaw Access Project.';
+      const cardPassage = {
+        chunkIds: ['u1'],
+        range: { startMessageId: 'u1', startOffset: 0, endMessageId: 'u1', endOffset: FIRST_SENTENCE.length },
+      };
+      const chunkById = (id: string) => document.querySelector(`[data-message-id="${id}"]`) as HTMLElement;
+      const marksIn = (id: string) => Array.from(chunkById(id).querySelectorAll('mark')).map((mark) => mark.textContent);
+
+      const renderThenFocus = async (focusPassage: TranscriptFocus, props: Record<string, unknown> = { unpack: {} }) => {
+        const { rerender, container } = render(<Transcript {...baseProps} {...props} />);
+        await screen.findByText(unpackMessages[1].body);
+        rerender(<Transcript {...baseProps} {...props} focusPassage={focusPassage} />);
+        return { rerender, container };
+      };
+
+      it("scrolls to a card's passage, highlights only its words and moves focus there", async () => {
+        await renderThenFocus({ requestId: 1, ...cardPassage });
+
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        expect(marksIn('u1')).toEqual([FIRST_SENTENCE]);
+        expect(chunkById('u1')).toHaveTextContent(unpackMessages[0].body);
+        expect(chunkById('u1').scrollIntoView).toHaveBeenCalled();
+      });
+
+      it('highlights every whole chunk of a catch-up', async () => {
+        await renderThenFocus({ requestId: 1, chunkIds: ['u1', 'u2'] });
+
+        await waitFor(() => expect(marksIn('u2')).toEqual([unpackMessages[1].body]));
+        expect(marksIn('u1')).toEqual([unpackMessages[0].body]);
+      });
+
+      it('scrolls again when asked for the same passage again', async () => {
+        const { rerender } = await renderThenFocus({ requestId: 1, ...cardPassage });
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        (Element.prototype.scrollIntoView as jest.Mock).mockClear();
+        act(() => chunkById('u2').focus());
+
+        rerender(<Transcript {...baseProps} unpack={{}} focusPassage={{ requestId: 2, ...cardPassage }} />);
+
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+      });
+
+      it("moves focus to the passage even once the event's Unpacker has closed", async () => {
+        await renderThenFocus({ requestId: 1, ...cardPassage }, {});
+
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        expect(chunkById('u1')).toHaveAttribute('tabindex', '-1');
+      });
+
+      it('drops the highlight once the participant picks a passage to unpack', async () => {
+        const user = setupUser();
+        await renderThenFocus({ requestId: 1, ...cardPassage });
+        await waitFor(() => expect(marksIn('u1')).toEqual([FIRST_SENTENCE]));
+
+        await openWithKeyboard(user, unpackMessages[1].body);
+
+        expect(marksIn('u1')).toEqual([]);
+      });
+
+      it('has no accessibility violations with a passage highlighted', async () => {
+        await renderThenFocus({ requestId: 1, ...cardPassage });
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+
+        expect(await axe(chunkById('u1').parentElement!.parentElement!.parentElement!)).toHaveNoViolations();
+      });
     });
 
     describe('Catch me up', () => {
