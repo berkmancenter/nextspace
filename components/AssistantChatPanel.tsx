@@ -1,4 +1,4 @@
-import React, { FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, useMediaQuery, Button, IconButton, Tooltip } from '@mui/material';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
@@ -66,7 +66,7 @@ interface AssistantChatPanelProps {
   notice?: ReactNode;
 }
 
-export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
+export const AssistantChatPanel = memo(function AssistantChatPanel({
   messages,
   pseudonym,
   pseudonymFunFact,
@@ -92,7 +92,7 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
   onOpenGroupChatPost,
   unpackShareOutcomes,
   notice,
-}) => {
+}: AssistantChatPanelProps) {
   const [inputFocusRequest, setInputFocusRequest] = useState(0);
   const transcriptChunksById = useMemo(
     () => new Map(transcriptChunks.map((chunk) => [chunk.id, chunk])),
@@ -572,4 +572,4 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
       />
     </div>
   );
-};
+});

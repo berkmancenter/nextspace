@@ -50,6 +50,30 @@ jest.mock('socket.io-client', () => ({
   io: jest.fn(() => mockSocket),
 }));
 
+const mockChatPanelRenders = { groupChat: 0, privateChat: 0 };
+
+/** Counts a chat panel's renders, keeping it memoized when the real one is. */
+function mockCountRenders(panel: any, key: keyof typeof mockChatPanelRenders) {
+  const React = jest.requireActual('react');
+  const isMemo = panel.$$typeof === Symbol.for('react.memo');
+  const render = isMemo ? panel.type : panel;
+  const Counted = (props: unknown) => {
+    mockChatPanelRenders[key]++;
+    return render(props);
+  };
+  return isMemo ? React.memo(Counted) : Counted;
+}
+
+jest.mock('../../components/GroupChatPanel', () => {
+  const actual = jest.requireActual('../../components/GroupChatPanel');
+  return { ...actual, GroupChatPanel: mockCountRenders(actual.GroupChatPanel, 'groupChat') };
+});
+
+jest.mock('../../components/AssistantChatPanel', () => {
+  const actual = jest.requireActual('../../components/AssistantChatPanel');
+  return { ...actual, AssistantChatPanel: mockCountRenders(actual.AssistantChatPanel, 'privateChat') };
+});
+
 // Mock SessionManager
 jest.mock('../../utils/SessionManager', () => {
   const mockSessionManager = {
@@ -3062,6 +3086,26 @@ describe('EventAssistantRoom', () => {
         );
       });
     };
+
+    it.each([
+      ['Group Chat', 'groupChat'],
+      ['Private Chat', 'privateChat'],
+    ] as const)("doesn't re-render %s for each new caption", async (tabLabel, panel) => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      await renderRoom();
+      await userEvent.click(screen.getAllByLabelText(tabLabel)[0]);
+      await screen.findByText(chunk.body);
+      mockChatPanelRenders[panel] = 0;
+
+      act(() => {
+        socketHandlers('message:new').forEach((handler) =>
+          handler({ ...chunk, id: 'chunk-2', createdAt: '2025-10-17T10:44:00Z', body: 'A newer caption.' }),
+        );
+      });
+      await screen.findByText('A newer caption.');
+
+      expect(mockChatPanelRenders[panel]).toBe(0);
+    });
 
     it('offers the Unpacker on the transcript when the event turns it on', async () => {
       withUnpacker([{ name: 'unpacker', enabled: true }]);

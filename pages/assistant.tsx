@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import CloseIcon from '@mui/icons-material/Close';
 
@@ -21,10 +21,11 @@ import { BotPresence } from '../components/BotPresence';
 import { getFeedbackEligibleMessages } from '../utils/feedbackEligibility';
 import { CheckAuthHeader, isFeatureEnabled, parseMessageBody } from '../utils/Helpers';
 import { withStoredChannels } from '../utils/presentationChannels';
-import { buildCatchUpRequest, pickCatchUpChunks } from '../utils/catchUp';
+import { buildCatchUpRequest, chunksNamedIn, pickCatchUpChunks } from '../utils/catchUp';
 import { unpackErrorCopy } from '../utils/unpackPassage';
 import { shareUnpackToGroupChat } from '../hooks/useUnpackPreview';
 import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
+import { useStableCallback } from '../hooks/useStableCallback';
 import { UnpackSentBanner } from '../components/UnpackSentBanner';
 import TokenManagerDefault from '../utils/TokenManager';
 import { Alert, Button, Dialog, Snackbar } from '@mui/material';
@@ -264,17 +265,22 @@ export function EventAssistantRoom({
   }, [catchUpPending, botName, setGeneralError]);
 
   // Derive slash commands from the loaded conversation type's features.
-  const slashCommands: SlashCommand[] = (conversationType?.features ?? [])
-    .filter((f) => f.slashCommand != null && isFeatureEnabled(f.name, conversationFeatures, conversationType?.features))
-    .map((f) => ({
-      command: f.slashCommand!,
-      description: f.description ?? '',
-      value: `/${f.slashCommand} `,
-    }));
+  const slashCommands: SlashCommand[] = useMemo(
+    () =>
+      (conversationType?.features ?? [])
+        .filter((f) => f.slashCommand != null && isFeatureEnabled(f.name, conversationFeatures, conversationType?.features))
+        .map((f) => ({
+          command: f.slashCommand!,
+          description: f.description ?? '',
+          value: `/${f.slashCommand} `,
+        })),
+    [conversationType, conversationFeatures],
+  );
 
   const unpackerOn = isFeatureEnabled('unpacker', conversationFeatures, conversationType?.features);
   // Null until the transcript history loads, so a catch-up can't go out with an incomplete list.
   const transcriptChunks = unpackerOn && transcript.historyLoaded ? transcript.chunks : null;
+  const privateChatChunks = usePrivateChatChunks(assistantMessages, transcriptChunks);
   const catchUpReady =
     unpackerOn &&
     !presentation &&
@@ -305,24 +311,24 @@ export function EventAssistantRoom({
     if (!privateChatOnScreen) setUnpackSentNotice(null);
   }, [privateChatOnScreen]);
   const [unpackShareOutcomes, setUnpackShareOutcomes] = useState<Record<string, UnpackShareOutcome>>({});
-  const shareUnpackCard = async (messageId: string) => {
+  const shareUnpackCard = useStableCallback(async (messageId: string) => {
     const outcome = await shareUnpackToGroupChat(router.query.conversationId as string, messageId, {
       transcriptPasscode,
       chatPasscode,
     });
     setUnpackShareOutcomes((outcomes) => ({ ...outcomes, [messageId]: outcome }));
     return outcome;
-  };
+  });
   const [groupChatFocusMessageId, setGroupChatFocusMessageId] = useState<string | null>(null);
   const clearGroupChatFocusMessage = useCallback(() => setGroupChatFocusMessageId(null), []);
   // A post that never loads, such as one deleted with the transcript, mustn't pull focus on a later visit.
   useEffect(() => {
     if (activeTab !== 'chat') setGroupChatFocusMessageId(null);
   }, [activeTab]);
-  const openGroupChatPost = (messageId: string) => {
+  const openGroupChatPost = useStableCallback((messageId: string) => {
     handleTabChange('chat');
     setGroupChatFocusMessageId(messageId);
-  };
+  });
   // Organizer's chosen destination for the bot's voice: 'zoom' means Recall's own Zoom-facing bot
   // speaks there, so the presentation view's bot presence panel must not also play audio — that's
   // the double-audio outcome voiceDestination exists to prevent.
@@ -698,7 +704,7 @@ export function EventAssistantRoom({
     return true;
   }
 
-  const catchUp = async (retryOf?: UnpackRequestBody) => {
+  const catchUp = useStableCallback(async (retryOf?: UnpackRequestBody) => {
     if (!Api.get().GetTokens() || !initialJoinComplete) {
       setGeneralError('Still connecting. Please try again in a moment.');
       return;
@@ -724,46 +730,90 @@ export function EventAssistantRoom({
       unpackErrorCopy('wrongPasscode', botName).message,
     );
     if (!sent) setCatchUpPending(false);
-  };
+  });
 
-  const enterControlledMode = (config: ControlledInputConfig) => {
+  const enterControlledMode = useCallback((config: ControlledInputConfig) => {
     setControlledMode(config);
-  };
+  }, []);
 
-  const exitControlledMode = () => {
+  const exitControlledMode = useCallback(() => {
     setControlledMode(null);
-  };
+  }, []);
 
-  const sendFeedbackRating = async (messageId: string, rating: string) => {
+  const sendFeedbackRating = useStableCallback(async (messageId: string, rating: string) => {
     const conversationId = router.query.conversationId as string;
     trackConversationEvent(conversationId, 'assistant', 'rating_submitted', rating);
     const feedbackText = `/feedback|Rating|${messageId}|${rating}`;
     await sendMessage(feedbackText, false, undefined, true);
 
     setMessageRatings((prev) => new Map(prev).set(messageId, rating));
-  };
+  });
 
-  const handlePromptSelect = async (value: string, promptMessageId?: string) => {
+  const handlePromptSelect = useStableCallback(async (value: string, promptMessageId?: string) => {
     const promptMessage = assistantMessages.find((msg) => msg.id === promptMessageId);
     const threadParentId = promptMessage?.parentMessage;
     // A prompt answer isn't a question to the bot, so don't show the thinking indicator while
     // waiting on it like a normal message — the backend never generates a reply to wait for.
     await sendMessage(value, false, threadParentId, false, 'promptResponse', promptMessageId);
-  };
+  });
 
-  const assistantFeedbackConfig: FeedbackConfig = {
-    eligibleMessageIds: getFeedbackEligibleMessages(assistantMessages, feedbackFrequency),
-    messageRatings,
-    onPopulateFeedbackText: enterControlledMode,
-    onSendRating: sendFeedbackRating,
-  };
+  const assistantFeedbackConfig: FeedbackConfig = useMemo(
+    () => ({
+      eligibleMessageIds: getFeedbackEligibleMessages(assistantMessages, feedbackFrequency),
+      messageRatings,
+      onPopulateFeedbackText: enterControlledMode,
+      onSendRating: sendFeedbackRating,
+    }),
+    [assistantMessages, feedbackFrequency, messageRatings, enterControlledMode, sendFeedbackRating],
+  );
 
-  const chatFeedbackConfig: FeedbackConfig = {
-    eligibleMessageIds: getFeedbackEligibleMessages(chatMessages, feedbackFrequency),
-    messageRatings,
-    onPopulateFeedbackText: enterControlledMode,
-    onSendRating: sendFeedbackRating,
-  };
+  const chatFeedbackConfig: FeedbackConfig = useMemo(
+    () => ({
+      eligibleMessageIds: getFeedbackEligibleMessages(chatMessages, feedbackFrequency),
+      messageRatings,
+      onPopulateFeedbackText: enterControlledMode,
+      onSendRating: sendFeedbackRating,
+    }),
+    [chatMessages, feedbackFrequency, messageRatings, enterControlledMode, sendFeedbackRating],
+  );
+
+  const sendGroupChatMessage = useStableCallback(async (msg: string, parentMessageId?: string) => {
+    const mentionsBot = msg.includes(`@${botName}`);
+    return sendMessage(msg, mentionsBot, parentMessageId);
+  });
+  const sendPrivateChatMessage = useStableCallback((msg: string, parentMessageId?: string) =>
+    sendMessage(msg, true, parentMessageId),
+  );
+  const markGroupChatReplyRead = useCallback(
+    (messageId: string) =>
+      setMessagesWithUnreadReplies((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(messageId);
+        return newSet;
+      }),
+    [setMessagesWithUnreadReplies],
+  );
+  const markPrivateChatReplyRead = useCallback(
+    (messageId: string) =>
+      setAssistantMessagesWithUnreadReplies((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(messageId);
+        return newSet;
+      }),
+    [setAssistantMessagesWithUnreadReplies],
+  );
+  const backToTranscript = useStableCallback(() => handleTabChange('transcript'));
+  const unpackSentBanner = useMemo(
+    () =>
+      unpackSentNotice && (
+        <UnpackSentBanner
+          sent={unpackSentNotice}
+          onBackToTranscript={backToTranscript}
+          onDismiss={() => setUnpackSentNotice(null)}
+        />
+      ),
+    [unpackSentNotice, backToTranscript],
+  );
 
   const eventStatusNotice = (
     <div className="flex flex-col items-center gap-4">
@@ -954,23 +1004,13 @@ export function EventAssistantRoom({
                           botName={botName}
                           inputValue={chatInputValue}
                           onInputChange={setChatInputValue}
-                          onSendMessage={async (msg, parentMessageId) => {
-                            const mentionsBot = msg.includes(`@${botName}`);
-                            const success = await sendMessage(msg, mentionsBot, parentMessageId);
-                            return success;
-                          }}
+                          onSendMessage={sendGroupChatMessage}
                           controlledMode={controlledMode}
                           onExitControlledMode={exitControlledMode}
                           feedbackConfig={chatFeedbackConfig}
                           messagesWithUnreadReplies={messagesWithUnreadReplies}
                           waitingForResponse={waitingForChatResponse}
-                          onMarkAsRead={(messageId) => {
-                            setMessagesWithUnreadReplies((prev) => {
-                              const newSet = new Set(prev);
-                              newSet.delete(messageId);
-                              return newSet;
-                            });
-                          }}
+                          onMarkAsRead={markGroupChatReplyRead}
                           pollCounts={pollCounts}
                           inactive={eventStatus !== 'active'}
                           presentation={presentation}
@@ -1003,38 +1043,21 @@ export function EventAssistantRoom({
                           botName={botName}
                           inputValue={assistantInputValue}
                           onInputChange={setAssistantInputValue}
-                          onSendMessage={async (msg, parentMessageId) => {
-                            const success = await sendMessage(msg, true, parentMessageId);
-                            return success;
-                          }}
+                          onSendMessage={sendPrivateChatMessage}
                           onExitControlledMode={exitControlledMode}
                           onPromptSelect={handlePromptSelect}
                           userId={userId}
                           feedbackConfig={assistantFeedbackConfig}
                           inactive={!agentActive || eventStatus !== 'active'}
                           onCatchUp={catchUpReady ? catchUp : undefined}
-                          transcriptChunks={transcriptChunks ?? undefined}
+                          transcriptChunks={privateChatChunks}
                           focusInputOnMount={focusPrivateChatInput}
                           onShareUnpackToGroupChat={unpackerOn ? shareUnpackCard : undefined}
                           onOpenGroupChatPost={openGroupChatPost}
                           unpackShareOutcomes={unpackShareOutcomes}
-                          notice={
-                            unpackSentNotice && (
-                              <UnpackSentBanner
-                                sent={unpackSentNotice}
-                                onBackToTranscript={() => handleTabChange('transcript')}
-                                onDismiss={() => setUnpackSentNotice(null)}
-                              />
-                            )
-                          }
+                          notice={unpackSentBanner}
                           messagesWithUnreadReplies={assistantMessagesWithUnreadReplies}
-                          onMarkAsRead={(messageId) => {
-                            setAssistantMessagesWithUnreadReplies((prev) => {
-                              const newSet = new Set(prev);
-                              newSet.delete(messageId);
-                              return newSet;
-                            });
-                          }}
+                          onMarkAsRead={markPrivateChatReplyRead}
                         />
                       )
                     ) : (
@@ -1093,6 +1116,20 @@ export function EventAssistantRoom({
       </Snackbar>
     </>
   );
+}
+
+/** The transcript chunks Private Chat's messages name, as the same array until one of them changes. */
+function usePrivateChatChunks(
+  privateChatMessages: PseudonymousMessage[],
+  transcriptChunks: PseudonymousMessage[] | null,
+): PseudonymousMessage[] | undefined {
+  const previousRef = useRef<PseudonymousMessage[] | undefined>(undefined);
+  const named = transcriptChunks ? chunksNamedIn(privateChatMessages, transcriptChunks) : undefined;
+  const previous = previousRef.current;
+  const unchanged =
+    named && previous && named.length === previous.length && named.every((chunk, i) => chunk === previous[i]);
+  if (!unchanged) previousRef.current = named;
+  return previousRef.current;
 }
 
 export default EventAssistantRoom;

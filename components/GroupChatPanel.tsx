@@ -1,4 +1,4 @@
-import React, { FC, useEffect, useMemo, useRef, useState } from 'react';
+import React, { FC, memo, useEffect, useMemo, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { CountdownBanner } from './CountdownBanner';
@@ -162,7 +162,7 @@ interface GroupChatPanelProps {
   onFocusMessageHandled?: () => void;
 }
 
-export const GroupChatPanel: FC<GroupChatPanelProps> = ({
+export const GroupChatPanel = memo(function GroupChatPanel({
   messages: allMessages,
   pseudonym,
   pseudonymFunFact,
@@ -185,7 +185,7 @@ export const GroupChatPanel: FC<GroupChatPanelProps> = ({
   eventScheduledTime,
   focusMessageId,
   onFocusMessageHandled,
-}) => {
+}: GroupChatPanelProps) {
   // The shared screen is read by the whole room: it carries no hide controls, and never shows hidden messages
   // (an admin's feed includes them, greyed out, for the moderation view).
   const adminModeration = isAdmin && !presentation ? moderation : undefined;
@@ -614,4 +614,4 @@ export const GroupChatPanel: FC<GroupChatPanelProps> = ({
       )}
     </div>
   );
-};
+});
