@@ -29,7 +29,14 @@ jest.mock('../../components/messages', () => ({
       </div>
     );
   },
-  CatchUpSummaryMessage: ({ message }: any) => <div data-testid="catch-up-summary-message">{message.body.inShort}</div>,
+  CatchUpSummaryMessage: ({ message, onShowInTranscript }: any) => (
+    <div data-testid="catch-up-summary-message">
+      {message.body.inShort}
+      {onShowInTranscript && (
+        <button onClick={() => onShowInTranscript({ chunkIds: message.body.chunkIds })}>Show in transcript</button>
+      )}
+    </div>
+  ),
   UnpackExplanationMessage: ({ message, onShowInTranscript }: any) => (
     <div data-testid="unpack-explanation-message">
       {message.body.whatTheyreSaying}
@@ -2253,6 +2260,35 @@ describe('AssistantChatPanel', () => {
       render(<AssistantChatPanel {...baseProps} onCatchUp={jest.fn()} />);
 
       expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
+    });
+
+    it('links a summary to its passages when the first one is in the transcript', async () => {
+      const onShowInTranscript = jest.fn();
+      render(
+        <AssistantChatPanel
+          {...baseProps}
+          messages={[catchUpSummary]}
+          transcriptChunks={transcriptChunks}
+          onShowInTranscript={onShowInTranscript}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show in transcript' }));
+
+      expect(onShowInTranscript).toHaveBeenCalledWith({ chunkIds: ['chunk-1', 'chunk-2'] });
+    });
+
+    it("leaves a summary's link out when its passages aren't in the transcript", () => {
+      render(
+        <AssistantChatPanel
+          {...baseProps}
+          messages={[catchUpSummary]}
+          transcriptChunks={[]}
+          onShowInTranscript={jest.fn()}
+        />,
+      );
+
+      expect(screen.queryByRole('button', { name: 'Show in transcript' })).not.toBeInTheDocument();
     });
 
     it('shows a catch-up request as a bubble listing each passage with its time', () => {

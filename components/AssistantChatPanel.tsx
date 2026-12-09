@@ -65,7 +65,7 @@ interface AssistantChatPanelProps {
   unpackShareOutcomes?: Record<string, UnpackShareOutcome>;
   /** Shown above the messages, outside their live region so it isn't read twice. */
   notice?: ReactNode;
-  /** Offered only on cards whose passage is in transcriptChunks. */
+  /** Offered only on cards and summaries whose first passage is in transcriptChunks. */
   onShowInTranscript?: (passage: TranscriptPassageRef) => void;
 }
 
@@ -313,7 +313,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
     }
 
     if (messageType === 'catch_up_summary') {
-      return <CatchUpSummaryMessage message={msg} />;
+      return <CatchUpSummaryMessage message={msg} onShowInTranscript={showableInTranscript(msg.body?.chunkIds)} />;
     }
 
     if (messageType === 'unpack_request') {

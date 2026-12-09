@@ -1,5 +1,5 @@
 import { FC } from 'react';
-import { MessageProps } from '../../types.internal';
+import { MessageProps, TranscriptPassageRef } from '../../types.internal';
 import { components } from '../../types';
 import { formatTimeRange } from '../../utils/catchUp';
 
@@ -7,8 +7,13 @@ type CatchUpSummary = components['schemas']['CatchUpSummary'];
 
 const headingClassName = 'text-[11px] font-bold uppercase tracking-[0.08em] text-gray-600';
 
-export const CatchUpSummaryMessage: FC<MessageProps> = ({ message }) => {
-  const { passage, earlierSpeech, inShort, whatTheyCovered, comingUp } = message.body as CatchUpSummary;
+interface CatchUpSummaryMessageProps extends MessageProps {
+  /** Leave out when the transcript can't show the summarized passages, which keeps the time range as plain text. */
+  onShowInTranscript?: (passage: TranscriptPassageRef) => void;
+}
+
+export const CatchUpSummaryMessage: FC<CatchUpSummaryMessageProps> = ({ message, onShowInTranscript }) => {
+  const { chunkIds, passage, earlierSpeech, inShort, whatTheyCovered, comingUp } = message.body as CatchUpSummary;
   const timeRange = formatTimeRange(new Date(passage.start), new Date(passage.end));
 
   return (
@@ -16,9 +21,18 @@ export const CatchUpSummaryMessage: FC<MessageProps> = ({ message }) => {
       <div className="flex flex-col gap-4 rounded-xl border border-[#A5B4FC] bg-white p-5 text-gray-900">
         {(timeRange || earlierSpeech) && (
           <div className="flex flex-col items-start gap-2">
-            {timeRange && (
-              <p className="rounded-full bg-[#EEF0FF] px-3 py-1 text-xs font-semibold text-[#4845D2]">{timeRange}</p>
-            )}
+            {timeRange &&
+              (onShowInTranscript ? (
+                <button
+                  type="button"
+                  onClick={() => onShowInTranscript({ chunkIds })}
+                  className="min-h-6 rounded-full bg-[#EEF0FF] px-3 py-1 text-xs font-semibold text-[#4845D2] hover:bg-[#E0E7FF] hover:underline"
+                >
+                  {timeRange} · Show in transcript
+                </button>
+              ) : (
+                <p className="rounded-full bg-[#EEF0FF] px-3 py-1 text-xs font-semibold text-[#4845D2]">{timeRange}</p>
+              ))}
             {earlierSpeech && (
               <p className="text-xs text-gray-600">
                 Nothing was said in the last 60 seconds, so this covers what was said just before.
