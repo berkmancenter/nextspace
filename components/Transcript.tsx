@@ -13,11 +13,12 @@ import {
   History,
 } from '@mui/icons-material';
 import { Dialog, Button, Tooltip, useMediaQuery } from '@mui/material';
-import { Socket } from 'socket.io-client';
 import {
   PseudonymousMessage,
   TranscriptCatchUp,
   TranscriptChunkText,
+  TranscriptFeed,
+  TranscriptFeedEvent,
   TranscriptSelection,
   UnpackCloseReason,
   UnpackConfirmPlace,
@@ -27,7 +28,6 @@ import {
 } from '../types.internal';
 import { Api, RetrieveData, SendData } from '../utils';
 import { trackFeatureUsage, trackConversationEvent } from '../utils/analytics';
-import { insertMessageInOrder } from '../utils/messageModeration';
 import { formatTime } from '../utils/catchUp';
 import { useVisibilityAwareDuration } from '../hooks/useVisibilityAwareDuration';
 import { BotIcon } from './BotIcon';
@@ -42,8 +42,8 @@ import { nextTappedPassages, passageChunkIds, passageLimitNote, UNPACK_MAX_PASSA
 interface TranscriptProps {
   /** The time range to focus on in the transcript */
   focusTimeRange?: { start: Date; end: Date } | null;
-  /** The socket instance for real-time updates */
-  socket: Socket | null;
+  /** The page's copy of the live transcript, from useTranscriptChunks. */
+  transcript: TranscriptFeed;
   /** The ID of the conversation */
   conversationId: string;
   /** The passcode for accessing the transcript */
@@ -62,20 +62,6 @@ interface TranscriptProps {
   hideToggle?: boolean;
   /** Sets transcript text to the presentation view's size, for reading on a shared screen */
   presentation?: boolean;
-  /**
-   * Pass the `lastReconnectTime` value from `useSessionJoin`. When this
-   * changes to a non-null value the transcript will re-fetch its message
-   * history from the REST API to fill any gap that occurred while the socket
-   * was disconnected.
-   */
-  lastReconnectTime?: number | null;
-  /** Function to set an error message */
-  setErrorMessage?: (message: string | null) => void;
-  /**
-   * Called with every loaded chunk whenever the list changes, even while the panel is closed.
-   * Not called until the history has loaded, so an empty list means there is no transcript yet.
-   */
-  onMessagesChange?: (messages: PseudonymousMessage[]) => void;
   /**
    * Turns on the Unpacker: participants highlight a passage (tap one on a phone), or press Enter on a chunk, to
    * ask the assistant about it. Leave unset when the event's unpacker feature is off. Ignored in the presentation view.
@@ -122,12 +108,11 @@ const TAP_MOVE_TOLERANCE_PX = 10;
 
 export function Transcript(props: TranscriptProps) {
   const botName = useBotName();
-  const [messages, setMessages] = useState<PseudonymousMessage[]>([]);
+  const { chunks: messages, transcriptActive, listen } = props.transcript;
   const [isOpen, setIsOpen] = useState<boolean>(true);
   const [focusedMessageIds, setFocusedMessageIds] = useState<string[]>([]);
   const [isAtBottom, setIsAtBottom] = useState<boolean>(true);
   const [isInManualScrollMode, setIsInManualScrollMode] = useState<boolean>(false);
-  const [transcriptActive, setTranscriptActive] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<boolean>(false);
   const [showPauseResumeConfirm, setShowPauseResumeConfirm] = useState<boolean>(false);
@@ -138,8 +123,6 @@ export function Transcript(props: TranscriptProps) {
     scrollTop: number;
   } | null>(null);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  // Each transcript fetch in flight collects the chunks the socket delivers before its response comes back.
-  const fetchesInFlightRef = useRef(new Set<PseudonymousMessage[]>());
   const rootRef = useRef<HTMLDivElement | null>(null);
   const unpackEnabled = !!props.unpack && !props.presentation;
   const catchUp = unpackEnabled ? props.unpack?.catchUp : undefined;
@@ -157,12 +140,6 @@ export function Transcript(props: TranscriptProps) {
   const transcriptOpenDuration = useVisibilityAwareDuration();
   const manualScrollDuration = useVisibilityAwareDuration();
   const autoScrollDuration = useVisibilityAwareDuration();
-
-  const [historyLoaded, setHistoryLoaded] = useState(false);
-  const { onMessagesChange } = props;
-  useEffect(() => {
-    if (historyLoaded) onMessagesChange?.(messages);
-  }, [historyLoaded, messages, onMessagesChange]);
 
   const handleToggle = () => {
     const newOpenState = !isOpen;
@@ -612,90 +589,51 @@ export function Transcript(props: TranscriptProps) {
     }
   }, [messages]);
 
-  // Fetch conversation state and messages. Extracted so it can be called both
-  // on initial mount and when a gap-reconnect signals missed messages.
-  const fetchTranscriptData = async () => {
-    if (!props.conversationId || !Api.get().getAccessToken() || !props.transcriptPasscode) return;
-    // A position saved before a reconnect no longer matches the list this fetch is about to show.
-    preserveScrollRef.current = null;
-    const arrivedDuringFetch: PseudonymousMessage[] = [];
-    fetchesInFlightRef.current.add(arrivedDuringFetch);
-
-    try {
-      const conversationResponse: any = await RetrieveData(
-        `conversations/${props.conversationId}`,
-        Api.get().getAccessToken(),
-      );
-
-      if (conversationResponse && !('error' in conversationResponse)) {
-        setTranscriptActive(conversationResponse.transcript?.status === 'active');
-      }
-
-      const transcriptMessages = await RetrieveData(
-        `messages/${props.conversationId}?channel=transcript,${props.transcriptPasscode}`,
-        Api.get().getAccessToken(),
-      );
-
-      // Catch incorrect passcode
-      if (transcriptMessages && 'error' in transcriptMessages) {
-        setError(transcriptMessages.message?.message || 'Failed to fetch transcript messages.');
-        if (props.setErrorMessage)
-          props.setErrorMessage(transcriptMessages.message?.message || 'Failed to fetch transcript messages.');
-        return;
-      }
-
-      if (Array.isArray(transcriptMessages)) {
-        // The server's list wins, so chunks deleted or hidden while the socket was down leave the page.
-        const container = messagesContainerRef.current;
-        if (container && unpackOpenRef.current) {
-          preserveScrollRef.current = { scrollHeight: container.scrollHeight, scrollTop: container.scrollTop };
-        }
-        setMessages(arrivedDuringFetch.reduce(insertMessageInOrder, transcriptMessages));
-        setHistoryLoaded(true);
-
-        if (props.focusTimeRange) {
-          setTimeout(() => {
-            applyFocusAndScroll(transcriptMessages);
-          }, 0);
-        } else if (isOpen && !unpackOpenRef.current) {
-          scrollToBottom();
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching transcript data:', error);
-
-      if (props.setErrorMessage) props.setErrorMessage(error as string);
-    } finally {
-      fetchesInFlightRef.current.delete(arrivedDuringFetch);
-    }
+  const startOpenTracking = () => {
+    if (!isOpen) return;
+    transcriptOpenDuration.start();
+    if (!isInManualScrollMode) autoScrollDuration.start();
   };
 
-  // Fetch initial conversation state and messages on mount
-  useEffect(() => {
-    if (!props.conversationId || !Api.get().getAccessToken() || !props.transcriptPasscode) return;
-
-    const fetchInitialData = async () => {
-      await fetchTranscriptData();
-
-      // Start tracking durations on initial load (transcript starts open at bottom)
-      if (isOpen) {
-        transcriptOpenDuration.start();
-        if (!isInManualScrollMode) {
-          autoScrollDuration.start();
-        }
+  // Scroll positions have to be measured against the list as it was, before the new chunks render.
+  const handleFeedEvent = (event: TranscriptFeedEvent) => {
+    const container = messagesContainerRef.current;
+    if (event.type === 'historyLoading') {
+      // A position saved before a reconnect no longer matches the list this load is about to show.
+      preserveScrollRef.current = null;
+      return;
+    }
+    if (event.type === 'historyFailed') {
+      if (event.refusal) setError(event.refusal);
+      if (event.firstLoad) startOpenTracking();
+      return;
+    }
+    if (event.type === 'historyLoaded') {
+      if (container && unpackOpenRef.current) {
+        preserveScrollRef.current = { scrollHeight: container.scrollHeight, scrollTop: container.scrollTop };
       }
-    };
-
-    fetchInitialData();
-  }, [props.conversationId, props.transcriptPasscode]);
-
-  // Re-fetch message history when the socket reconnects after a significant gap
-  // to fill any messages that arrived while the client was disconnected.
-  useEffect(() => {
-    if (!props.lastReconnectTime) return;
-    console.log('Transcript re-fetching history after gap-reconnect...');
-    fetchTranscriptData();
-  }, [props.lastReconnectTime]);
+      if (props.focusTimeRange) {
+        setTimeout(() => {
+          applyFocusAndScroll(event.chunks);
+        }, 0);
+      } else if (isOpen && !unpackOpenRef.current) {
+        scrollToBottom();
+      }
+      if (event.firstLoad) startOpenTracking();
+      return;
+    }
+    if (!container) return;
+    const wasAtBottom = Math.abs(container.scrollTop) < 5;
+    // Auto-scroll pauses while the Unpacker panel is open, so the picked passages stay where the reader left them.
+    if (!jumpingToLatestRef.current && (!wasAtBottom || unpackOpenRef.current)) {
+      preserveScrollRef.current = { scrollHeight: container.scrollHeight, scrollTop: container.scrollTop };
+    } else {
+      preserveScrollRef.current = null;
+    }
+  };
+  const handleFeedEventRef = useRef(handleFeedEvent);
+  handleFeedEventRef.current = handleFeedEvent;
+  useEffect(() => listen((event) => handleFeedEventRef.current(event)), [listen]);
 
   // Effect: Add scroll event listener
   useEffect(() => {
@@ -731,105 +669,6 @@ export function Transcript(props: TranscriptProps) {
       trackConversationEvent(props.conversationId, getCategory(), 'scroll_to_focus', 'focus_triggered');
     }
   }, [props.focusTimeRange]);
-
-  // Subscribe to transcript channel
-  useEffect(() => {
-    if (!props.socket || !props.conversationId || !Api.get().getAccessToken()) return;
-
-    const channel = {
-      name: 'transcript',
-      passcode: props.transcriptPasscode || '',
-    };
-
-    const joinChannel = () => {
-      try {
-        // Always use the freshest available token so re-joins after token
-        // refresh succeed rather than failing with an expired token.
-        const freshToken = Api.get().getAccessToken();
-        props.socket!.emit('channel:join', {
-          conversationId: props.conversationId,
-          token: freshToken,
-          channel,
-        });
-
-        console.log('Joined transcript channel', {
-          conversationId: props.conversationId,
-          channel,
-          socketId: props.socket!.id,
-          connected: props.socket!.connected,
-        });
-      } catch (error) {
-        console.error('Error joining transcript channel:', error);
-      }
-    };
-
-    // Join immediately if already connected
-    if (props.socket.connected) {
-      joinChannel();
-    }
-    // Re-join on every (re)connect — covers both initial connection when the
-    // socket isn't ready yet and subsequent reconnections after token refresh.
-    props.socket.on('connect', joinChannel);
-
-    const messageHandler = (data: PseudonymousMessage) => {
-      if (data.channels && data.channels.includes('transcript')) {
-        console.log('New transcript message:', data);
-        // Capture scroll state before adding message
-        const container = messagesContainerRef.current;
-        if (container) {
-          const wasAtBottom = Math.abs(container.scrollTop) < 5;
-          // Auto-scroll pauses while the Unpacker panel is open, so the picked passages stay where the reader left them.
-          if (!jumpingToLatestRef.current && (!wasAtBottom || unpackOpenRef.current)) {
-            // Save scroll state to restore after render
-            preserveScrollRef.current = {
-              scrollHeight: container.scrollHeight,
-              scrollTop: container.scrollTop,
-            };
-          } else {
-            preserveScrollRef.current = null;
-          }
-        }
-
-        fetchesInFlightRef.current.forEach((arrivedDuringFetch) => arrivedDuringFetch.push(data));
-        setMessages((prev) => insertMessageInOrder(prev, data));
-      }
-    };
-
-    props.socket.on('message:new', messageHandler);
-
-    const transcriptStatusHandler = (data: { status: 'active' | 'paused' | 'stopped' | 'deleted' }) => {
-      console.log('Transcript status update:', data);
-
-      // Always handle deleted status - clear all messages
-      if (data.status === 'deleted') {
-        setMessages([]);
-        return;
-      }
-
-      // Track active/paused status
-      setTranscriptActive(data.status === 'active');
-    };
-
-    console.log('Setting up transcript:status listener', {
-      socketId: props.socket.id,
-      conversationId: props.conversationId,
-    });
-    props.socket.on('transcript:status', transcriptStatusHandler);
-
-    // Add catch-all listener to see all events
-    const catchAllHandler = (eventName: string, ...args: any[]) => {
-      console.log('Socket received event:', eventName, args);
-    };
-    props.socket.onAny(catchAllHandler);
-
-    return () => {
-      // Use off (not once) to remove the persistent reconnect listener
-      props.socket?.off('connect', joinChannel);
-      props.socket?.off('message:new', messageHandler);
-      props.socket?.off('transcript:status', transcriptStatusHandler);
-      props.socket?.offAny(catchAllHandler);
-    };
-  }, [props.socket, props.conversationId, props.transcriptPasscode]);
 
   return (
     <div

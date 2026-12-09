@@ -13,6 +13,7 @@ import { Api, GetChannelPasscode, RetrieveData, QueryParamsError, emitWithTokenR
 import { Errors, ParamErrors, Transcript } from '../components/';
 import { CheckAuthHeader, createConversationFromData, resolveConversationBotName } from '../utils/Helpers';
 import { useSessionJoin } from '../hooks/useSessionJoin';
+import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
 import { AuthType } from '../types.internal';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { useSetConversationType, useSetBotName } from '../context/ConversationTypeContext';
@@ -74,6 +75,13 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
 
   // Use custom hook for session joining
   const { socket, isConnected, errorMessage: sessionError, lastReconnectTime } = useSessionJoin();
+  const transcript = useTranscriptChunks({
+    socket: transcriptPasscode ? socket : null,
+    conversationId: router.query.conversationId as string,
+    transcriptPasscode,
+    lastReconnectTime,
+    setErrorMessage: setGeneralError,
+  });
 
   useEffect(() => {
     if (!router.isReady || !socket || !Api.get().getAccessToken()) return;
@@ -380,13 +388,11 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
               <Transcript
                 category="moderator"
                 focusTimeRange={messageFocusTimeRange}
-                socket={socket}
+                transcript={transcript}
                 conversationId={router.query.conversationId as string}
                 transcriptPasscode={transcriptPasscode}
                 moderatorPasscode={modPasscode}
                 showControls={true}
-                lastReconnectTime={lastReconnectTime}
-                setErrorMessage={setGeneralError}
               />
             </div>
           )}

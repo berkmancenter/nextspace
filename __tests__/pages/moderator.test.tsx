@@ -26,6 +26,11 @@ jest.mock('../../components/Transcript', () => ({
   Transcript: jest.fn(() => <div data-testid="transcript-component" />),
 }));
 
+// The transcript's own loading is covered by useTranscriptChunks' tests, like its rendering is by Transcript's.
+jest.mock('../../hooks/useTranscriptChunks', () => ({
+  useTranscriptChunks: jest.fn(() => ({ chunks: [], historyLoaded: false, transcriptActive: false, listen: jest.fn() })),
+}));
+
 jest.mock('../../utils', () => ({
   Api: {
     get: jest.fn().mockReturnValue({

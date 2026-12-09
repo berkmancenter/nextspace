@@ -1,7 +1,9 @@
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import userEvent from '@testing-library/user-event';
-import { Transcript } from '../../components/Transcript';
+import { ComponentProps } from 'react';
+import { Transcript as TranscriptPanel } from '../../components/Transcript';
+import { useTranscriptChunks, UseTranscriptChunksParams } from '../../hooks/useTranscriptChunks';
 import { KEYBOARD_SELECTION_SETTLE_MS } from '../../hooks/useTranscriptSelection';
 import { RetrieveData, SendData } from '../../utils';
 import { trackConversationEvent, trackFeatureUsage } from '../../utils/analytics';
@@ -42,6 +44,20 @@ const mockDuration = {
 jest.mock('../../hooks/useVisibilityAwareDuration', () => ({
   useVisibilityAwareDuration: jest.fn(() => mockDuration),
 }));
+
+type TranscriptTestProps = Omit<ComponentProps<typeof TranscriptPanel>, 'transcript'> & UseTranscriptChunksParams;
+
+/** Renders Transcript the way the pages do, with the page's copy of the transcript from the real hook. */
+function Transcript({ socket, lastReconnectTime, setErrorMessage, ...props }: TranscriptTestProps) {
+  const transcript = useTranscriptChunks({
+    socket,
+    conversationId: props.conversationId,
+    transcriptPasscode: props.transcriptPasscode,
+    lastReconnectTime,
+    setErrorMessage,
+  });
+  return <TranscriptPanel {...props} transcript={transcript} />;
+}
 
 describe('Transcript', () => {
   const mockSocket = {
@@ -792,59 +808,6 @@ describe('Transcript', () => {
     expect(range.collapsed).toBe(false);
     expect(range.toString()).toContain('world');
     expect(range.toString()).toContain('Second');
-  });
-
-  it('tells the page which transcript chunks it has, including new ones', async () => {
-    const onMessagesChange = jest.fn();
-    render(<Transcript {...baseProps} onMessagesChange={onMessagesChange} />);
-    await screen.findByText('Hello world');
-
-    const messageHandler = mockSocket.on.mock.calls.find((call) => call[0] === 'message:new')?.[1];
-    act(() => {
-      messageHandler({ id: 'm3', channels: ['transcript'], createdAt: '2025-10-17T12:03:00Z', body: { text: 'New' } });
-    });
-
-    const latestChunks = onMessagesChange.mock.calls[onMessagesChange.mock.calls.length - 1][0];
-    expect(latestChunks.map((chunk: { id: string }) => chunk.id)).toEqual(['m1', 'm2', 'm3']);
-  });
-
-  it('tells the page nothing until the first load finishes', async () => {
-    let finishLoading: (messages: unknown[]) => void = () => {};
-    (RetrieveData as jest.Mock).mockImplementation((url: string) => {
-      if (url.startsWith('messages/')) return new Promise((resolve) => (finishLoading = resolve));
-      return Promise.resolve({ transcript: { status: 'active' } });
-    });
-    const onMessagesChange = jest.fn();
-    render(<Transcript {...baseProps} onMessagesChange={onMessagesChange} />);
-    await waitFor(() => expect(RetrieveData).toHaveBeenCalledWith(expect.stringMatching(/^messages\//), expect.anything()));
-
-    expect(onMessagesChange).not.toHaveBeenCalled();
-
-    await act(async () => finishLoading([]));
-
-    expect(onMessagesChange).toHaveBeenLastCalledWith([]);
-  });
-
-  it.each([
-    ['refuses the passcode', () => Promise.resolve({ error: true, message: { message: 'Incorrect passcode' } })],
-    ['throws', () => Promise.reject(new Error('Network down'))],
-  ])('tells the page nothing when the first load %s', async (_outcome, failedLoad) => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    (RetrieveData as jest.Mock).mockImplementation((url: string) => {
-      if (url.startsWith('messages/')) return failedLoad();
-      return Promise.resolve({ transcript: { status: 'active' } });
-    });
-    const onMessagesChange = jest.fn();
-    render(<Transcript {...baseProps} onMessagesChange={onMessagesChange} />);
-    await waitFor(() => expect(RetrieveData).toHaveBeenCalledWith(expect.stringMatching(/^messages\//), expect.anything()));
-
-    const messageHandler = mockSocket.on.mock.calls.find((call) => call[0] === 'message:new')?.[1];
-    act(() => {
-      messageHandler({ id: 'm3', channels: ['transcript'], createdAt: '2025-10-17T12:03:00Z', body: { text: 'New' } });
-    });
-
-    expect(onMessagesChange).not.toHaveBeenCalled();
-    consoleError.mockRestore();
   });
 
   it('shows chunk times the same way Private Chat lists them', async () => {

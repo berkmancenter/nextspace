@@ -24,6 +24,7 @@ import { withStoredChannels } from '../utils/presentationChannels';
 import { buildCatchUpRequest, pickCatchUpChunks } from '../utils/catchUp';
 import { unpackErrorCopy } from '../utils/unpackPassage';
 import { shareUnpackToGroupChat } from '../hooks/useUnpackPreview';
+import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
 import { UnpackSentBanner } from '../components/UnpackSentBanner';
 import TokenManagerDefault from '../utils/TokenManager';
 import { Alert, Button, Dialog, Snackbar } from '@mui/material';
@@ -246,8 +247,12 @@ export function EventAssistantRoom({
   const [catchUpAnnouncement, setCatchUpAnnouncement] = useState<CatchUpNotice | null>(null);
   // Tracked apart from waitingForResponse, which any bot reply clears, even one to an earlier question.
   const [catchUpPending, setCatchUpPending] = useState(false);
-  // Null until the transcript history loads, so a catch-up can't go out with an incomplete list.
-  const [transcriptChunks, setTranscriptChunks] = useState<PseudonymousMessage[] | null>(null);
+  const transcript = useTranscriptChunks({
+    socket: transcriptPasscode ? socket : null,
+    conversationId: router.query.conversationId as string,
+    transcriptPasscode,
+    lastReconnectTime,
+  });
 
   useEffect(() => {
     if (!catchUpPending) return;
@@ -268,6 +273,8 @@ export function EventAssistantRoom({
     }));
 
   const unpackerOn = isFeatureEnabled('unpacker', conversationFeatures, conversationType?.features);
+  // Null until the transcript history loads, so a catch-up can't go out with an incomplete list.
+  const transcriptChunks = unpackerOn && transcript.historyLoaded ? transcript.chunks : null;
   const catchUpReady =
     unpackerOn &&
     !presentation &&
@@ -868,13 +875,11 @@ export function EventAssistantRoom({
                 >
                   <Transcript
                     category="assistant"
-                    socket={socket}
+                    transcript={transcript}
                     conversationId={router.query.conversationId as string}
                     transcriptPasscode={transcriptPasscode}
-                    lastReconnectTime={lastReconnectTime}
                     hideToggle={presentation || (router.query.view !== 'preferences' && activeTab === 'transcript')}
                     presentation={presentation}
-                    onMessagesChange={unpackerOn ? setTranscriptChunks : undefined}
                     // Bot stops sending explanations to Private Chat once the event ends
                     unpack={
                       unpackerOn && eventStatus !== 'ended'
