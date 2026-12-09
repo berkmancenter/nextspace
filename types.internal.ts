@@ -762,3 +762,26 @@ export interface TranscriptCatchUp {
   waiting?: boolean;
   unreadAnswer?: CatchUpNotice | null;
 }
+
+/**
+ * What the live transcript feed tells its listeners, each just before the chunk list changes (or fails to), so a
+ * view can measure its scroll position against the old list.
+ */
+export type TranscriptFeedEvent =
+  | { type: 'historyLoading' }
+  /** firstLoad is false for a reload after a reconnect. */
+  | { type: 'historyLoaded'; chunks: PseudonymousMessage[]; firstLoad: boolean }
+  /** refusal is the server's message when it refused the request, or null when the request failed. */
+  | { type: 'historyFailed'; refusal: string | null; firstLoad: boolean }
+  | { type: 'liveChunk' };
+
+/** One page's copy of the live transcript, from useTranscriptChunks. */
+export interface TranscriptFeed {
+  /** Oldest first. Empty until the history loads. */
+  chunks: PseudonymousMessage[];
+  /** Turns true after the first successful load, so an empty list then means there is no transcript yet. */
+  historyLoaded: boolean;
+  transcriptActive: boolean;
+  /** Returns a function that removes the listener. */
+  listen: (listener: (event: TranscriptFeedEvent) => void) => () => void;
+}
