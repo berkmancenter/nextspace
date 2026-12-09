@@ -2149,6 +2149,57 @@ describe('AssistantChatPanel', () => {
       expect(screen.queryByTestId('unpack-explanation-message')).not.toBeInTheDocument();
     });
 
+    describe('opening Private Chat at a card', () => {
+      const realScrollIntoView = Element.prototype.scrollIntoView;
+      beforeEach(() => {
+        Element.prototype.scrollIntoView = jest.fn();
+      });
+      afterEach(() => {
+        Element.prototype.scrollIntoView = realScrollIntoView;
+      });
+
+      it('scrolls to the card and moves focus to it, then says it is done', async () => {
+        const onFocusMessageHandled = jest.fn();
+        render(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[unpackExplanation]}
+            focusMessageId="answer-1"
+            onFocusMessageHandled={onFocusMessageHandled}
+          />,
+        );
+
+        const card = screen.getByTestId('unpack-explanation-message').parentElement!;
+        await waitFor(() => expect(card).toHaveFocus());
+        expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+        expect(onFocusMessageHandled).toHaveBeenCalled();
+      });
+
+      it("waits for a card that hasn't loaded yet", async () => {
+        const onFocusMessageHandled = jest.fn();
+        const { rerender } = render(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[]}
+            focusMessageId="answer-1"
+            onFocusMessageHandled={onFocusMessageHandled}
+          />,
+        );
+        expect(onFocusMessageHandled).not.toHaveBeenCalled();
+
+        rerender(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[unpackExplanation]}
+            focusMessageId="answer-1"
+            onFocusMessageHandled={onFocusMessageHandled}
+          />,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('unpack-explanation-message').parentElement).toHaveFocus());
+      });
+    });
+
     describe('Show in transcript', () => {
       const range = { startMessageId: 'chunk-1', startOffset: 0, endMessageId: 'chunk-1', endOffset: 12 };
       const card = { ...unpackExplanation, body: { ...unpackExplanation.body, range } };

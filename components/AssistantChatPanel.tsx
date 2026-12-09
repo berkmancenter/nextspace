@@ -32,6 +32,8 @@ import { ModSuggestButton } from './messages/ModSuggestButton';
 
 type UnpackRequestBody = components['schemas']['UnpackRequestBody'];
 
+const privateChatMessageElementId = (messageId: string) => `private-chat-message-${messageId}`;
+
 interface AssistantChatPanelProps {
   messages: PseudonymousMessage[];
   pseudonym: string | null;
@@ -65,6 +67,10 @@ interface AssistantChatPanelProps {
   unpackShareOutcomes?: Record<string, UnpackShareOutcome>;
   /** Shown above the messages, outside their live region so it isn't read twice. */
   notice?: ReactNode;
+  /** A card to scroll to and focus once it has loaded, such as one the Unpacker preview links to. */
+  focusMessageId?: string | null;
+  /** Called once the card in focusMessageId has been scrolled to, so the same link can be followed again. */
+  onFocusMessageHandled?: () => void;
   /** Offered only on cards and summaries whose first passage is in transcriptChunks. */
   onShowInTranscript?: (passage: TranscriptPassageRef) => void;
 }
@@ -95,6 +101,8 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
   onOpenGroupChatPost,
   unpackShareOutcomes,
   notice,
+  focusMessageId,
+  onFocusMessageHandled,
   onShowInTranscript,
 }: AssistantChatPanelProps) {
   const [inputFocusRequest, setInputFocusRequest] = useState(0);
@@ -204,6 +212,16 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
 
   // Auto-scroll based on parent messages only (not threaded replies)
   const { messagesEndRef, messagesContainerRef } = useAutoScroll(parentMessages);
+
+  // Runs after the auto-scroll above, so the card stays in view.
+  const focusMessageLoaded = !!focusMessageId && parentMessages.some((message) => message.id === focusMessageId);
+  useEffect(() => {
+    if (!focusMessageId || !focusMessageLoaded) return;
+    const element = document.getElementById(privateChatMessageElementId(focusMessageId));
+    element?.scrollIntoView({ block: 'center' });
+    element?.focus({ preventScroll: true });
+    onFocusMessageHandled?.();
+  }, [focusMessageId, focusMessageLoaded, onFocusMessageHandled]);
 
   const threadMap = new Map<string, PseudonymousMessage[]>();
   messages
@@ -366,14 +384,20 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
     // Early catch-up answers reused this type with mode lastMinute; only passage explanations get this card.
     if (messageType === 'unpack_explanation' && (msg.body as UnpackExplanation).mode === 'passage') {
       return (
-        <UnpackExplanationMessage
-          message={msg}
-          onShareToGroupChat={inactive ? undefined : onShareUnpackToGroupChat}
-          onOpenGroupChatPost={onOpenGroupChatPost}
-          shareOutcome={msg.id ? unpackShareOutcomes?.[msg.id] : undefined}
-          pseudonym={pseudonym}
-          onShowInTranscript={showableInTranscript(msg.body?.chunkIds)}
-        />
+        <div
+          id={msg.id ? privateChatMessageElementId(msg.id) : undefined}
+          tabIndex={-1}
+          className="w-full focus:outline-none focus-visible:outline-2 focus-visible:outline-[#4845D2]"
+        >
+          <UnpackExplanationMessage
+            message={msg}
+            onShareToGroupChat={inactive ? undefined : onShareUnpackToGroupChat}
+            onOpenGroupChatPost={onOpenGroupChatPost}
+            shareOutcome={msg.id ? unpackShareOutcomes?.[msg.id] : undefined}
+            pseudonym={pseudonym}
+            onShowInTranscript={showableInTranscript(msg.body?.chunkIds)}
+          />
+        </div>
       );
     }
 

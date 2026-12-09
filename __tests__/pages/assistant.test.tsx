@@ -3214,6 +3214,49 @@ describe('EventAssistantRoom', () => {
       });
     });
 
+    it('opens Private Chat at the card when the participant views a passage they already unpacked', async () => {
+      const realScrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = jest.fn();
+      try {
+        withUnpacker([{ name: 'unpacker', enabled: true }]);
+        const card = {
+          id: 'card-1',
+          bodyType: 'json',
+          fromAgent: true,
+          channels: ['direct-user-123-agent-123'],
+          createdAt: '2025-10-17T10:45:00Z',
+          body: { type: 'unpack_explanation', mode: 'passage', destination: 'privateChat', chunkIds: [chunk.id] },
+        };
+        const loadTranscript = (RetrieveData as jest.Mock).getMockImplementation()!;
+        (RetrieveData as jest.Mock).mockImplementation((path: string) =>
+          path.includes('channel=direct-') ? Promise.resolve([card]) : loadTranscript(path),
+        );
+        (SendData as jest.Mock).mockImplementation((path: string) =>
+          path.endsWith('/preview')
+            ? Promise.resolve({
+                askId: 'ask-1',
+                explanation: { whatTheyreSaying: 'The speaker says a few circuits carry most of the weight.' },
+                sentToPrivateChat: { messageId: card.id, sentAt: card.createdAt },
+              })
+            : new Promise(() => {}),
+        );
+        const user = userEvent.setup();
+        await renderRoom();
+        const chunkElement = (await screen.findByText(chunk.body)).closest('[data-message-id]') as HTMLElement;
+        chunkElement.focus();
+        await user.keyboard('{Enter}');
+
+        await user.click(await screen.findByRole('button', { name: 'View in Private Chat' }));
+
+        await waitFor(() => expect(document.getElementById('private-chat-message-card-1')).toHaveFocus());
+        expect(screen.getAllByLabelText('Private Chat').some((tab) => tab.getAttribute('aria-current') === 'page')).toBe(
+          true,
+        );
+      } finally {
+        Element.prototype.scrollIntoView = realScrollIntoView;
+      }
+    });
+
     it('offers the Unpacker on the transcript when the event turns it on', async () => {
       withUnpacker([{ name: 'unpacker', enabled: true }]);
       await renderRoom();

@@ -2477,6 +2477,31 @@ describe('Transcript', () => {
       );
     });
 
+    it('opens Private Chat at the card for a passage already sent there, leaving focus to Private Chat', async () => {
+      (SendData as jest.Mock).mockImplementation((url: string) =>
+        Promise.resolve(
+          url.endsWith('/preview')
+            ? {
+                askId: 'ask-1',
+                explanation: { whatTheyreSaying: 'The speaker explains how caselaw grows.' },
+                sentToPrivateChat: { messageId: 'card-1', sentAt: '2025-10-17T13:52:00Z' },
+              }
+            : undefined,
+        ),
+      );
+      const onViewInPrivateChat = jest.fn();
+      const user = setupUser();
+      render(<Transcript {...baseProps} unpack={{ onViewInPrivateChat }} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+
+      await user.click(await screen.findByRole('button', { name: 'View in Private Chat' }));
+
+      expect(onViewInPrivateChat).toHaveBeenCalledWith('card-1');
+      expect(panel()).not.toBeInTheDocument();
+      expect(chunkElement(unpackMessages[1].body)).not.toHaveFocus();
+    });
+
     describe('after sending', () => {
       it('tells the page, with when the passage was said, and shows the confirmation in the preview', async () => {
         respondToSend();

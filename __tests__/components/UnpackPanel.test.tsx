@@ -436,6 +436,52 @@ describe('UnpackPanel', () => {
     });
   });
 
+  describe('a passage already in Private Chat', () => {
+    // Built from local time so the time assertion holds in any time zone.
+    const sentToPrivateChat = { messageId: 'card-1', sentAt: new Date(2025, 9, 17, 10, 52).toISOString() };
+    const respondAlreadySent = () => respond({ previewResponse: { ...preview, sentToPrivateChat } });
+
+    it('says the participant already unpacked it, and when', async () => {
+      respondAlreadySent();
+      renderPanel({ onViewInPrivateChat: jest.fn() });
+
+      expect(await screen.findByRole('heading', { name: 'You already unpacked this' })).toBeInTheDocument();
+      expect(screen.getByText(/^at 10:52\sAM$/)).toBeInTheDocument();
+      expect(screen.getByText('In your Private Chat')).toBeInTheDocument();
+      expect(screen.getByText(opening)).toBeInTheDocument();
+    });
+
+    it('offers no Send button, since the card is already there', async () => {
+      respondAlreadySent();
+      renderPanel({ onViewInPrivateChat: jest.fn() });
+      await screen.findByRole('heading', { name: 'You already unpacked this' });
+
+      expect(screen.queryByRole('button', { name: sendName })).not.toBeInTheDocument();
+    });
+
+    it('jumps to the card in Private Chat, and closes without taking focus back to the transcript', async () => {
+      respondAlreadySent();
+      const user = userEvent.setup();
+      const onViewInPrivateChat = jest.fn();
+      const { onClose } = renderPanel({ onViewInPrivateChat });
+
+      const viewButton = await screen.findByRole('button', { name: 'View in Private Chat' });
+      expect(viewButton).toHaveAccessibleDescription("Jumps to Berkie's full explanation");
+      await user.click(viewButton);
+
+      expect(onViewInPrivateChat).toHaveBeenCalledWith('card-1');
+      expect(onClose).toHaveBeenCalledWith('viewedInPrivateChat');
+    });
+
+    it('has no accessibility violations', async () => {
+      respondAlreadySent();
+      const { container } = renderPanel({ onViewInPrivateChat: jest.fn() });
+      await screen.findByRole('button', { name: 'View in Private Chat' });
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
   describe('closing', () => {
     it('closes from the close button', async () => {
       neverAnswerPreview();

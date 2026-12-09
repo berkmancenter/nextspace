@@ -694,7 +694,7 @@ export interface UnpackErrorCopy {
 export type UnpackPreviewState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; explanation: UnpackPreviewExplanation }
+  | { status: 'ready'; explanation: UnpackPreviewExplanation; sentToPrivateChat?: UnpackPreview['sentToPrivateChat'] }
   | { status: 'error'; reason?: UnpackErrorReason };
 
 /** pending means bot posts the card once the explanation is written. */
@@ -721,7 +721,7 @@ export interface TranscriptSelection {
 }
 
 /** sent: Private Chat took the transcript's place on screen. timedOut: the "sent" confirmation closed by itself. */
-export type UnpackCloseReason = 'escape' | 'closeButton' | 'sent' | 'timedOut';
+export type UnpackCloseReason = 'escape' | 'closeButton' | 'sent' | 'timedOut' | 'viewedInPrivateChat';
 
 /** Where the "sent" confirmation shows: in the panel when Private Chat is beside the transcript, otherwise in Private Chat. */
 export type UnpackConfirmPlace = 'panel' | 'privateChat';

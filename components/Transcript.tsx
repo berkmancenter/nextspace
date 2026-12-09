@@ -85,6 +85,8 @@ interface TranscriptProps {
     onOpenPrivateChat?: () => void;
     /** Called once a passage's full description is sent to Private Chat. */
     onSent?: (sent: UnpackSent) => void;
+    /** Opens Private Chat at the card for a passage this participant already sent there. */
+    onViewInPrivateChat?: (messageId: string) => void;
     /** Where the "sent" confirmation shows. Defaults to the panel. */
     confirmIn?: UnpackConfirmPlace;
     /** Shows Catch me up in the header. */
@@ -447,8 +449,9 @@ export function Transcript(props: TranscriptProps) {
     const firstId = selectedChunkIds[0] ?? unpackPick?.selection.startMessageId;
     const active = document.activeElement;
     const focusInPanel = !active || active === document.body || !!active.closest('[data-unpack-panel-root]');
-    // Once sent, Private Chat replaced the transcript; a confirmation that timed out only takes focus it had.
-    if (firstId && reason !== 'sent' && (reason !== 'timedOut' || focusInPanel)) {
+    // Private Chat takes focus once it shows the card; a confirmation that timed out only takes focus it had.
+    const privateChatTakesFocus = reason === 'sent' || reason === 'viewedInPrivateChat';
+    if (firstId && !privateChatTakesFocus && (reason !== 'timedOut' || focusInPanel)) {
       setActiveChunkId(firstId);
       chunkElement(firstId)?.focus();
     }
@@ -1023,6 +1026,7 @@ export function Transcript(props: TranscriptProps) {
               focusOnOpen={unpackPick.focusPanel}
               onSent={handleUnpackSent}
               onClose={closeUnpack}
+              onViewInPrivateChat={props.unpack?.onViewInPrivateChat}
             />
           )}
         </>

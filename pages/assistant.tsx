@@ -338,6 +338,16 @@ export function EventAssistantRoom({
     handleTabChange('chat');
     setGroupChatFocusMessageId(messageId);
   });
+  const [privateChatFocusMessageId, setPrivateChatFocusMessageId] = useState<string | null>(null);
+  const clearPrivateChatFocusMessage = useCallback(() => setPrivateChatFocusMessageId(null), []);
+  // A card that never loads, such as one deleted with the transcript, mustn't pull focus on a later visit.
+  useEffect(() => {
+    if (activeTab !== 'assistant') setPrivateChatFocusMessageId(null);
+  }, [activeTab]);
+  const openPrivateChatCard = (messageId: string) => {
+    if (activeTab !== 'assistant') handleTabChange('assistant');
+    setPrivateChatFocusMessageId(messageId);
+  };
   // Organizer's chosen destination for the bot's voice: 'zoom' means Recall's own Zoom-facing bot
   // speaks there, so the presentation view's bot presence panel must not also play audio — that's
   // the double-audio outcome voiceDestination exists to prevent.
@@ -953,6 +963,7 @@ export function EventAssistantRoom({
                         ? {
                             onOpenPrivateChat: privateChatOnScreen ? undefined : openPrivateChatFromUnpacker,
                             onSent: handleUnpackSent,
+                            onViewInPrivateChat: openPrivateChatCard,
                             confirmIn: activeTab === 'transcript' ? 'privateChat' : 'panel',
                             catchUp: catchUpReady
                               ? {
@@ -1074,6 +1085,8 @@ export function EventAssistantRoom({
                           unpackShareOutcomes={unpackShareOutcomes}
                           notice={unpackSentBanner}
                           onShowInTranscript={transcriptPasscode ? showInTranscript : undefined}
+                          focusMessageId={privateChatFocusMessageId}
+                          onFocusMessageHandled={clearPrivateChatFocusMessage}
                           messagesWithUnreadReplies={assistantMessagesWithUnreadReplies}
                           onMarkAsRead={markPrivateChatReplyRead}
                         />
