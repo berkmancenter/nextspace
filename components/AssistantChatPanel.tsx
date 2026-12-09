@@ -244,7 +244,8 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
   const retryCatchUp = (refusal: PseudonymousMessage) => {
     if (waitingForResponse || !onCatchUp) return;
     const failedRequest = messages.find((message) => message.id === refusal.body?.requestMessage);
-    if (failedRequest) onCatchUp(failedRequest.body as UnpackRequestBody);
+    // A typed catch-up has a plain-text body, so there is no button request to resend
+    if (failedRequest?.body?.type === 'unpack_request') onCatchUp(failedRequest.body as UnpackRequestBody);
     else onCatchUp();
     // Try again disappears once the new request posts, which would drop focus to the page.
     setInputFocusRequest((count) => count + 1);

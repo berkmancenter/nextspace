@@ -2342,6 +2342,29 @@ describe('AssistantChatPanel', () => {
       expect(onCatchUp).toHaveBeenCalledWith();
     });
 
+    it('asks for a fresh catch-up when the failed request was typed rather than sent by the button', async () => {
+      const onCatchUp = jest.fn();
+      const typedRequest = makeMessage({
+        id: 'request-1',
+        pseudonym: 'test-user',
+        pseudonymId: 'tu-1',
+        fromAgent: false,
+        createdAt: localTime(10, 45, 5),
+        body: 'what did I just miss?',
+      });
+      render(
+        <AssistantChatPanel
+          {...baseProps}
+          onCatchUp={onCatchUp}
+          messages={[typedRequest, makeRefusal('r-1', 'unpackFailed')]}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(onCatchUp).toHaveBeenCalledWith();
+    });
+
     it('moves focus to the message box after Try again, so keyboard users keep their place', async () => {
       render(<AssistantChatPanel {...baseProps} onCatchUp={jest.fn()} messages={[makeRefusal('r-1', 'unpackFailed')]} />);
 
