@@ -15,6 +15,7 @@ import {
   ControlledInputConfig,
   PseudonymousMessage,
   FeedbackConfig,
+  TranscriptPassageRef,
   UnpackExplanation,
   UnpackShareOutcome,
 } from '../types.internal';
@@ -64,6 +65,8 @@ interface AssistantChatPanelProps {
   unpackShareOutcomes?: Record<string, UnpackShareOutcome>;
   /** Shown above the messages, outside their live region so it isn't read twice. */
   notice?: ReactNode;
+  /** Offered only on cards whose passage is in transcriptChunks. */
+  onShowInTranscript?: (passage: TranscriptPassageRef) => void;
 }
 
 export const AssistantChatPanel = memo(function AssistantChatPanel({
@@ -92,12 +95,15 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
   onOpenGroupChatPost,
   unpackShareOutcomes,
   notice,
+  onShowInTranscript,
 }: AssistantChatPanelProps) {
   const [inputFocusRequest, setInputFocusRequest] = useState(0);
   const transcriptChunksById = useMemo(
     () => new Map(transcriptChunks.map((chunk) => [chunk.id, chunk])),
     [transcriptChunks],
   );
+  const showableInTranscript = (chunkIds: string[] | undefined) =>
+    onShowInTranscript && chunkIds?.length && transcriptChunksById.has(chunkIds[0]) ? onShowInTranscript : undefined;
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [inputHidden, setInputHidden] = useState(false);
   const theme = useTheme();
@@ -366,6 +372,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
           onOpenGroupChatPost={onOpenGroupChatPost}
           shareOutcome={msg.id ? unpackShareOutcomes?.[msg.id] : undefined}
           pseudonym={pseudonym}
+          onShowInTranscript={showableInTranscript(msg.body?.chunkIds)}
         />
       );
     }

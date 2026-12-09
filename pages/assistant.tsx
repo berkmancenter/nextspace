@@ -8,11 +8,19 @@ import { ResourcesPanel } from '../components/ResourcesPanel';
 import { SlashCommand } from '../components/enhancers/slashCommandEnhancer';
 import { Api, RetrieveData, SendData, emitWithTokenRefresh, buildDirectChannels } from '../utils';
 import { components } from '../types';
-import { CatchUpNotice, ControlledInputConfig, PseudonymousMessage, FeedbackConfig } from '../types.internal';
+import {
+  CatchUpNotice,
+  ControlledInputConfig,
+  PseudonymousMessage,
+  FeedbackConfig,
+  TranscriptFocus,
+  TranscriptPassageRef,
+} from '../types.internal';
 import { useConversationType, useSetBotName, useSetConversationType } from '../context/ConversationTypeContext';
 import { AuthType, UnpackSent, UnpackShareOutcome } from '../types.internal';
 import { trackConversationEvent, setUserId } from '../utils/analytics';
 import { Errors, ParamErrors, Transcript } from '../components/';
+import { PHONE_WIDTH_QUERY } from '../components/Transcript';
 import { NavigationBar } from '../components/NavigationBar';
 import { PreferencesPanel } from '../components/PreferencesPanel';
 import { PresentationHeader } from '../components/PresentationHeader';
@@ -28,7 +36,7 @@ import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { UnpackSentBanner } from '../components/UnpackSentBanner';
 import TokenManagerDefault from '../utils/TokenManager';
-import { Alert, Button, Dialog, Snackbar } from '@mui/material';
+import { Alert, Button, Dialog, Snackbar, useMediaQuery } from '@mui/material';
 import { Info } from '@mui/icons-material';
 import {
   useResources,
@@ -804,6 +812,12 @@ export function EventAssistantRoom({
     [setAssistantMessagesWithUnreadReplies],
   );
   const backToTranscript = useStableCallback(() => handleTabChange('transcript'));
+  const [transcriptFocus, setTranscriptFocus] = useState<TranscriptFocus | null>(null);
+  const transcriptBesideChat = !useMediaQuery(PHONE_WIDTH_QUERY, { noSsr: true }) && !presentation;
+  const showInTranscript = useStableCallback((passage: TranscriptPassageRef) => {
+    if (!transcriptBesideChat) handleTabChange('transcript');
+    setTranscriptFocus((previous) => ({ ...passage, requestId: (previous?.requestId ?? 0) + 1 }));
+  });
   const unpackSentBanner = useMemo(
     () =>
       unpackSentNotice && (
@@ -928,6 +942,7 @@ export function EventAssistantRoom({
                     category="assistant"
                     transcript={transcript}
                     unpackedPassages={unpackedPassages}
+                    focusPassage={transcriptFocus}
                     conversationId={router.query.conversationId as string}
                     transcriptPasscode={transcriptPasscode}
                     hideToggle={presentation || (router.query.view !== 'preferences' && activeTab === 'transcript')}
@@ -1058,6 +1073,7 @@ export function EventAssistantRoom({
                           onOpenGroupChatPost={openGroupChatPost}
                           unpackShareOutcomes={unpackShareOutcomes}
                           notice={unpackSentBanner}
+                          onShowInTranscript={transcriptPasscode ? showInTranscript : undefined}
                           messagesWithUnreadReplies={assistantMessagesWithUnreadReplies}
                           onMarkAsRead={markPrivateChatReplyRead}
                         />

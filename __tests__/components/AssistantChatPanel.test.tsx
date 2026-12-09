@@ -30,8 +30,15 @@ jest.mock('../../components/messages', () => ({
     );
   },
   CatchUpSummaryMessage: ({ message }: any) => <div data-testid="catch-up-summary-message">{message.body.inShort}</div>,
-  UnpackExplanationMessage: ({ message }: any) => (
-    <div data-testid="unpack-explanation-message">{message.body.whatTheyreSaying}</div>
+  UnpackExplanationMessage: ({ message, onShowInTranscript }: any) => (
+    <div data-testid="unpack-explanation-message">
+      {message.body.whatTheyreSaying}
+      {onShowInTranscript && (
+        <button onClick={() => onShowInTranscript({ chunkIds: message.body.chunkIds, range: message.body.range })}>
+          Show in transcript
+        </button>
+      )}
+    </div>
   ),
 }));
 
@@ -2133,6 +2140,40 @@ describe('AssistantChatPanel', () => {
       render(<AssistantChatPanel {...baseProps} messages={[catchUpAnswer]} />);
 
       expect(screen.queryByTestId('unpack-explanation-message')).not.toBeInTheDocument();
+    });
+
+    describe('Show in transcript', () => {
+      const range = { startMessageId: 'chunk-1', startOffset: 0, endMessageId: 'chunk-1', endOffset: 12 };
+      const card = { ...unpackExplanation, body: { ...unpackExplanation.body, range } };
+      const transcriptChunk = { ...unpackExplanation, id: 'chunk-1', body: 'Courts read the Fourth Amendment narrowly.' };
+
+      it("links the card to its passage when the passage's first chunk is in the transcript", async () => {
+        const onShowInTranscript = jest.fn();
+        render(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[card]}
+            transcriptChunks={[transcriptChunk]}
+            onShowInTranscript={onShowInTranscript}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Show in transcript' }));
+
+        expect(onShowInTranscript).toHaveBeenCalledWith({ chunkIds: ['chunk-1'], range });
+      });
+
+      it("leaves the link out when the passage isn't in the transcript, so it can't scroll to nothing", () => {
+        render(<AssistantChatPanel {...baseProps} messages={[card]} transcriptChunks={[]} onShowInTranscript={jest.fn()} />);
+
+        expect(screen.queryByRole('button', { name: 'Show in transcript' })).not.toBeInTheDocument();
+      });
+
+      it('leaves the link out when the page has no transcript to show', () => {
+        render(<AssistantChatPanel {...baseProps} messages={[card]} transcriptChunks={[transcriptChunk]} />);
+
+        expect(screen.queryByRole('button', { name: 'Show in transcript' })).not.toBeInTheDocument();
+      });
     });
   });
 

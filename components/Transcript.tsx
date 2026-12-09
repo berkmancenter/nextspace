@@ -115,7 +115,7 @@ const nextChunkIndex = (key: string, index: number, count: number): number | nul
 };
 
 // Matches Tailwind's lg breakpoint, where the page puts the transcript beside the chat instead of in its own tab.
-const PHONE_WIDTH_QUERY = '(max-width: 1023.98px)';
+export const PHONE_WIDTH_QUERY = '(max-width: 1023.98px)';
 
 // A finger that moves further than this between press and release was scrolling, not tapping.
 const TAP_MOVE_TOLERANCE_PX = 10;

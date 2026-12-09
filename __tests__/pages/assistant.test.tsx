@@ -199,8 +199,22 @@ jest.mock('../../components/messages', () => ({
     );
   },
   CatchUpSummaryMessage: ({ message }: any) => <div data-testid="catch-up-summary-message">{message.body.inShort}</div>,
-  UnpackExplanationMessage: ({ message, onShareToGroupChat, onOpenGroupChatPost, shareOutcome }: any) => (
+  UnpackExplanationMessage: ({
+    message,
+    onShareToGroupChat,
+    onOpenGroupChatPost,
+    shareOutcome,
+    onShowInTranscript,
+  }: any) => (
     <div data-testid="unpack-explanation-message">
+      {onShowInTranscript && (
+        <button
+          type="button"
+          onClick={() => onShowInTranscript({ chunkIds: message.body.chunkIds, range: message.body.range })}
+        >
+          Show in transcript
+        </button>
+      )}
       {shareOutcome?.ok && <p>Shared earlier</p>}
       {message.body.groupChatShare && (
         <button type="button" onClick={() => onOpenGroupChatPost(message.body.groupChatShare.messageId)}>
@@ -3132,6 +3146,72 @@ describe('EventAssistantRoom', () => {
       const transcriptChunk = await waitFor(() => document.querySelector(`[data-message-id="${chunk.id}"]`)!);
 
       await waitFor(() => expect(within(transcriptChunk as HTMLElement).getByText('Unpacked')).toBeInTheDocument());
+    });
+
+    describe('Show in transcript on a Private Chat card', () => {
+      const realMatchMedia = window.matchMedia;
+      // jsdom has no matchMedia, so each test says whether the screen is narrower than 1024 pixels.
+      const mockScreenWidth = ({ phone }: { phone: boolean }) => {
+        window.matchMedia = jest.fn((query: string) => ({
+          matches: phone && query.includes('max-width'),
+          media: query,
+          onchange: null,
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn(),
+          addListener: jest.fn(),
+          removeListener: jest.fn(),
+          dispatchEvent: jest.fn(),
+        })) as unknown as typeof window.matchMedia;
+      };
+      afterEach(() => {
+        window.matchMedia = realMatchMedia;
+      });
+
+      const card = {
+        id: 'card-1',
+        bodyType: 'json',
+        fromAgent: true,
+        channels: ['direct-user-123-agent-123'],
+        createdAt: '2025-10-17T10:45:00Z',
+        body: {
+          type: 'unpack_explanation',
+          mode: 'passage',
+          destination: 'privateChat',
+          chunkIds: [chunk.id],
+          range: { startMessageId: chunk.id, startOffset: 0, endMessageId: chunk.id, endOffset: 11 },
+        },
+      };
+      const isCurrentTab = (label: string) =>
+        screen.getAllByLabelText(label).some((tab) => tab.getAttribute('aria-current') === 'page');
+
+      const showCardInTranscript = async () => {
+        withUnpacker([{ name: 'unpacker', enabled: true }]);
+        const loadTranscript = (RetrieveData as jest.Mock).getMockImplementation()!;
+        (RetrieveData as jest.Mock).mockImplementation((path: string) =>
+          path.includes('channel=direct-') ? Promise.resolve([card]) : loadTranscript(path),
+        );
+        await renderRoom();
+        await userEvent.click(screen.getAllByLabelText('Private Chat')[0]);
+        await userEvent.click(await screen.findByRole('button', { name: 'Show in transcript' }));
+      };
+
+      it('switches to the Transcript tab on a phone and moves focus to the passage', async () => {
+        mockScreenWidth({ phone: true });
+
+        await showCardInTranscript();
+
+        await waitFor(() => expect(isCurrentTab('Transcript')).toBe(true));
+        await waitFor(() => expect(document.activeElement).toHaveAttribute('data-message-id', chunk.id));
+      });
+
+      it('stays on Private Chat on a wide screen and shows the passage in the side panel', async () => {
+        mockScreenWidth({ phone: false });
+
+        await showCardInTranscript();
+
+        await waitFor(() => expect(document.activeElement).toHaveAttribute('data-message-id', chunk.id));
+        expect(isCurrentTab('Private Chat')).toBe(true);
+      });
     });
 
     it('offers the Unpacker on the transcript when the event turns it on', async () => {
