@@ -29,9 +29,23 @@ jest.mock('../../components/messages', () => ({
       </div>
     );
   },
-  CatchUpSummaryMessage: ({ message }: any) => <div data-testid="catch-up-summary-message">{message.body.inShort}</div>,
-  UnpackExplanationMessage: ({ message }: any) => (
-    <div data-testid="unpack-explanation-message">{message.body.whatTheyreSaying}</div>
+  CatchUpSummaryMessage: ({ message, onShowInTranscript }: any) => (
+    <div data-testid="catch-up-summary-message">
+      {message.body.inShort}
+      {onShowInTranscript && (
+        <button onClick={() => onShowInTranscript({ chunkIds: message.body.chunkIds })}>Show in transcript</button>
+      )}
+    </div>
+  ),
+  UnpackExplanationMessage: ({ message, onShowInTranscript }: any) => (
+    <div data-testid="unpack-explanation-message">
+      {message.body.whatTheyreSaying}
+      {onShowInTranscript && (
+        <button onClick={() => onShowInTranscript({ chunkIds: message.body.chunkIds, range: message.body.range })}>
+          Show in transcript
+        </button>
+      )}
+    </div>
   ),
 }));
 
@@ -2088,6 +2102,15 @@ describe('AssistantChatPanel', () => {
   });
 
   describe('Unpacker passage card', () => {
+    // JSDOM has no layout, so it leaves scrollIntoView out.
+    const realScrollIntoView = Element.prototype.scrollIntoView;
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = jest.fn();
+    });
+    afterEach(() => {
+      Element.prototype.scrollIntoView = realScrollIntoView;
+    });
+
     const unpackExplanation = {
       id: 'answer-1',
       pseudonym: 'Berkie',
@@ -2133,6 +2156,143 @@ describe('AssistantChatPanel', () => {
       render(<AssistantChatPanel {...baseProps} messages={[catchUpAnswer]} />);
 
       expect(screen.queryByTestId('unpack-explanation-message')).not.toBeInTheDocument();
+    });
+
+    // JSDOM has no layout, so each test places the card 300px below the top of the message list.
+    const listScrollTops: number[] = [];
+    const realGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    const realScrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
+    const fakeCardLayout = () => {
+      beforeEach(() => {
+        listScrollTops.length = 0;
+        Element.prototype.getBoundingClientRect = function (this: Element) {
+          const isCard = this.id.startsWith('private-chat-message-');
+          const top = isCard ? 400 : this.classList.contains('overflow-y-auto') ? 100 : 0;
+          return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) };
+        };
+        Object.defineProperty(Element.prototype, 'scrollTop', {
+          configurable: true,
+          get: () => 0,
+          set(this: Element, value: number) {
+            if (this.classList.contains('overflow-y-auto')) listScrollTops.push(value);
+          },
+        });
+      });
+      afterEach(() => {
+        Element.prototype.getBoundingClientRect = realGetBoundingClientRect;
+        Object.defineProperty(Element.prototype, 'scrollTop', realScrollTop);
+      });
+    };
+
+    describe('opening Private Chat at a card', () => {
+      fakeCardLayout();
+
+      it('scrolls to the card and moves focus to it, then says it is done', async () => {
+        const onFocusMessageHandled = jest.fn();
+        render(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[unpackExplanation]}
+            focusMessageId="answer-1"
+            onFocusMessageHandled={onFocusMessageHandled}
+          />,
+        );
+
+        const card = screen.getByTestId('unpack-explanation-message').parentElement!;
+        await waitFor(() => expect(card).toHaveFocus());
+        expect(listScrollTops.at(-1)).toBe(300);
+        expect(card.scrollIntoView).not.toHaveBeenCalled();
+        expect(onFocusMessageHandled).toHaveBeenCalled();
+      });
+
+      it("waits for a card that hasn't loaded yet", async () => {
+        const onFocusMessageHandled = jest.fn();
+        const { rerender } = render(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[]}
+            focusMessageId="answer-1"
+            onFocusMessageHandled={onFocusMessageHandled}
+          />,
+        );
+        expect(onFocusMessageHandled).not.toHaveBeenCalled();
+
+        rerender(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[unpackExplanation]}
+            focusMessageId="answer-1"
+            onFocusMessageHandled={onFocusMessageHandled}
+          />,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('unpack-explanation-message').parentElement).toHaveFocus());
+      });
+
+      it("holds focus in Private Chat while the card hasn't loaded, so it doesn't fall to the page", async () => {
+        render(<AssistantChatPanel {...baseProps} messages={[]} focusMessageId="answer-1" />);
+
+        await waitFor(() => expect(screen.getByRole('heading', { name: /Welcome to/ })).toHaveFocus());
+      });
+    });
+
+    describe('when a new card arrives', () => {
+      fakeCardLayout();
+
+      it('scrolls the message list to the top of the card instead of the bottom of the chat', async () => {
+        const { rerender } = render(<AssistantChatPanel {...baseProps} messages={[]} />);
+
+        rerender(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} />);
+
+        await waitFor(() => expect(listScrollTops.at(-1)).toBe(300));
+      });
+
+      it('opens Private Chat at the top of the card when it is the newest message', async () => {
+        render(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} />);
+
+        await waitFor(() => expect(listScrollTops.at(-1)).toBe(300));
+      });
+
+      it('scrolls only the message list, so a banner above it and the input below stay in place', async () => {
+        render(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} notice={<div>Sent</div>} />);
+
+        await waitFor(() => expect(listScrollTops.at(-1)).toBe(300));
+        expect(screen.getByTestId('unpack-explanation-message').parentElement!.scrollIntoView).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('Show in transcript', () => {
+      const range = { startMessageId: 'chunk-1', startOffset: 0, endMessageId: 'chunk-1', endOffset: 12 };
+      const card = { ...unpackExplanation, body: { ...unpackExplanation.body, range } };
+      const transcriptChunk = { ...unpackExplanation, id: 'chunk-1', body: 'Courts read the Fourth Amendment narrowly.' };
+
+      it("links the card to its passage when the passage's first chunk is in the transcript", async () => {
+        const onShowInTranscript = jest.fn();
+        render(
+          <AssistantChatPanel
+            {...baseProps}
+            messages={[card]}
+            transcriptChunks={[transcriptChunk]}
+            onShowInTranscript={onShowInTranscript}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Show in transcript' }));
+
+        expect(onShowInTranscript).toHaveBeenCalledWith({ chunkIds: ['chunk-1'], range });
+      });
+
+      it("leaves the link out when the passage isn't in the transcript, so it can't scroll to nothing", () => {
+        render(<AssistantChatPanel {...baseProps} messages={[card]} transcriptChunks={[]} onShowInTranscript={jest.fn()} />);
+
+        expect(screen.queryByRole('button', { name: 'Show in transcript' })).not.toBeInTheDocument();
+      });
+
+      it('leaves the link out when the page has no transcript to show', () => {
+        render(<AssistantChatPanel {...baseProps} messages={[card]} transcriptChunks={[transcriptChunk]} />);
+
+        expect(screen.queryByRole('button', { name: 'Show in transcript' })).not.toBeInTheDocument();
+      });
     });
   });
 
@@ -2212,6 +2372,35 @@ describe('AssistantChatPanel', () => {
       render(<AssistantChatPanel {...baseProps} onCatchUp={jest.fn()} />);
 
       expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
+    });
+
+    it('links a summary to its passages when the first one is in the transcript', async () => {
+      const onShowInTranscript = jest.fn();
+      render(
+        <AssistantChatPanel
+          {...baseProps}
+          messages={[catchUpSummary]}
+          transcriptChunks={transcriptChunks}
+          onShowInTranscript={onShowInTranscript}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show in transcript' }));
+
+      expect(onShowInTranscript).toHaveBeenCalledWith({ chunkIds: ['chunk-1', 'chunk-2'] });
+    });
+
+    it("leaves a summary's link out when its passages aren't in the transcript", () => {
+      render(
+        <AssistantChatPanel
+          {...baseProps}
+          messages={[catchUpSummary]}
+          transcriptChunks={[]}
+          onShowInTranscript={jest.fn()}
+        />,
+      );
+
+      expect(screen.queryByRole('button', { name: 'Show in transcript' })).not.toBeInTheDocument();
     });
 
     it('shows a catch-up request as a bubble listing each passage with its time', () => {

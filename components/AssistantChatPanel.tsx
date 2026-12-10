@@ -1,4 +1,4 @@
-import React, { FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, useMediaQuery, Button, IconButton, Tooltip } from '@mui/material';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
@@ -15,6 +15,7 @@ import {
   ControlledInputConfig,
   PseudonymousMessage,
   FeedbackConfig,
+  TranscriptPassageRef,
   UnpackExplanation,
   UnpackShareOutcome,
 } from '../types.internal';
@@ -30,6 +31,12 @@ import { ThreadPanel } from './ThreadPanel';
 import { ModSuggestButton } from './messages/ModSuggestButton';
 
 type UnpackRequestBody = components['schemas']['UnpackRequestBody'];
+
+const privateChatMessageElementId = (messageId: string) => `private-chat-message-${messageId}`;
+
+// Early catch-up answers reused this type with mode lastMinute; only passage explanations get the card.
+const isPassageCard = (message: PseudonymousMessage) =>
+  message.body?.type === 'unpack_explanation' && (message.body as UnpackExplanation).mode === 'passage';
 
 interface AssistantChatPanelProps {
   messages: PseudonymousMessage[];
@@ -64,9 +71,15 @@ interface AssistantChatPanelProps {
   unpackShareOutcomes?: Record<string, UnpackShareOutcome>;
   /** Shown above the messages, outside their live region so it isn't read twice. */
   notice?: ReactNode;
+  /** A card to scroll to and focus once it has loaded, such as one the Unpacker preview links to. */
+  focusMessageId?: string | null;
+  /** Called once the card in focusMessageId has been scrolled to, so the same link can be followed again. */
+  onFocusMessageHandled?: () => void;
+  /** Offered only on cards and summaries whose first passage is in transcriptChunks. */
+  onShowInTranscript?: (passage: TranscriptPassageRef) => void;
 }
 
-export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
+export const AssistantChatPanel = memo(function AssistantChatPanel({
   messages,
   pseudonym,
   pseudonymFunFact,
@@ -92,12 +105,17 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
   onOpenGroupChatPost,
   unpackShareOutcomes,
   notice,
-}) => {
+  focusMessageId,
+  onFocusMessageHandled,
+  onShowInTranscript,
+}: AssistantChatPanelProps) {
   const [inputFocusRequest, setInputFocusRequest] = useState(0);
   const transcriptChunksById = useMemo(
     () => new Map(transcriptChunks.map((chunk) => [chunk.id, chunk])),
     [transcriptChunks],
   );
+  const showableInTranscript = (chunkIds: string[] | undefined) =>
+    onShowInTranscript && chunkIds?.length && transcriptChunksById.has(chunkIds[0]) ? onShowInTranscript : undefined;
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [inputHidden, setInputHidden] = useState(false);
   const theme = useTheme();
@@ -197,7 +215,30 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
   const timestampVisibility = getTimestampVisibility(parentMessages);
 
   // Auto-scroll based on parent messages only (not threaded replies)
-  const { messagesEndRef, messagesContainerRef } = useAutoScroll(parentMessages);
+  // A full explanation is taller than the screen, so the bottom of the chat would open it at its last line.
+  const { messagesEndRef, messagesContainerRef, scrollToTopOf } = useAutoScroll(parentMessages, (loaded) => {
+    const newest = loaded[loaded.length - 1];
+    if (!newest?.id || !isPassageCard(newest)) return null;
+    return document.getElementById(privateChatMessageElementId(newest.id));
+  });
+
+  // Runs after the auto-scroll above, so the card stays in view.
+  const focusMessageLoaded = !!focusMessageId && parentMessages.some((message) => message.id === focusMessageId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!focusMessageId) return;
+    // The control that sent the reader here is gone, so focus waits on the heading rather than the page.
+    if (!focusMessageLoaded) {
+      headingRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const element = document.getElementById(privateChatMessageElementId(focusMessageId));
+    if (element) {
+      scrollToTopOf(element);
+      element.focus({ preventScroll: true });
+    }
+    onFocusMessageHandled?.();
+  }, [focusMessageId, focusMessageLoaded, onFocusMessageHandled, scrollToTopOf]);
 
   const threadMap = new Map<string, PseudonymousMessage[]>();
   messages
@@ -307,7 +348,7 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
     }
 
     if (messageType === 'catch_up_summary') {
-      return <CatchUpSummaryMessage message={msg} />;
+      return <CatchUpSummaryMessage message={msg} onShowInTranscript={showableInTranscript(msg.body?.chunkIds)} />;
     }
 
     if (messageType === 'unpack_request') {
@@ -357,16 +398,22 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
       msg.id !== undefined &&
       msg.id === lastMessage?.id;
 
-    // Early catch-up answers reused this type with mode lastMinute; only passage explanations get this card.
-    if (messageType === 'unpack_explanation' && (msg.body as UnpackExplanation).mode === 'passage') {
+    if (isPassageCard(msg)) {
       return (
-        <UnpackExplanationMessage
-          message={msg}
-          onShareToGroupChat={inactive ? undefined : onShareUnpackToGroupChat}
-          onOpenGroupChatPost={onOpenGroupChatPost}
-          shareOutcome={msg.id ? unpackShareOutcomes?.[msg.id] : undefined}
-          pseudonym={pseudonym}
-        />
+        <div
+          id={msg.id ? privateChatMessageElementId(msg.id) : undefined}
+          tabIndex={-1}
+          className="w-full focus:outline-none focus-visible:outline-2 focus-visible:outline-[#4845D2]"
+        >
+          <UnpackExplanationMessage
+            message={msg}
+            onShareToGroupChat={inactive ? undefined : onShareUnpackToGroupChat}
+            onOpenGroupChatPost={onOpenGroupChatPost}
+            shareOutcome={msg.id ? unpackShareOutcomes?.[msg.id] : undefined}
+            pseudonym={pseudonym}
+            onShowInTranscript={showableInTranscript(msg.body?.chunkIds)}
+          />
+        </div>
       );
     }
 
@@ -459,7 +506,11 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
           <div className="flex flex-col items-start gap-4 pb-2" aria-live="assertive">
             {/* Panel title and subtitle */}
             <div className="w-full pt-4 pb-2">
-              <h2 className="text-xl font-bold uppercase tracking-wide text-gray-900">
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                className="text-xl font-bold uppercase tracking-wide text-gray-900 focus:outline-none focus-visible:outline-2 focus-visible:outline-[#4845D2]"
+              >
                 Welcome to&nbsp;
                 <span className="text-medium-slate-blue">{eventName || 'Your Event'}</span>
                 &nbsp;
@@ -572,4 +623,4 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
       />
     </div>
   );
-};
+});

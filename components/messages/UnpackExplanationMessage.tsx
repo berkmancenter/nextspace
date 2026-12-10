@@ -1,6 +1,12 @@
 import { FC, forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { People } from '@mui/icons-material';
-import { MessageProps, UnpackExplanation, UnpackShareOutcome, UnpackShareState } from '../../types.internal';
+import {
+  MessageProps,
+  TranscriptPassageRef,
+  UnpackExplanation,
+  UnpackShareOutcome,
+  UnpackShareState,
+} from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
 import { formatSaidAt, shortenQuote, unpackShareErrorCopy } from '../../utils/unpackPassage';
 
@@ -12,6 +18,8 @@ interface UnpackExplanationMessageProps extends MessageProps {
   /** How an earlier share of this card went. The card is rebuilt on each tab switch, so the page keeps it. */
   shareOutcome?: UnpackShareOutcome;
   pseudonym?: string | null;
+  /** Leave out when the transcript can't show this card's passage, which keeps the time as plain text. */
+  onShowInTranscript?: (passage: TranscriptPassageRef) => void;
 }
 
 const headingClassName = 'text-xs font-semibold uppercase tracking-wider mb-1 text-mediumslateblue';
@@ -166,9 +174,21 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
   onOpenGroupChatPost,
   shareOutcome,
   pseudonym,
+  onShowInTranscript,
 }) => {
-  const { quote, passage, whatTheyreSaying, whyItMatters, terms, destination, groupChatShare, sharingDisabled } =
-    message.body as UnpackExplanation;
+  const {
+    quote,
+    passage,
+    chunkIds,
+    range,
+    whatTheyreSaying,
+    whyItMatters,
+    terms,
+    destination,
+    groupChatShare,
+    sharingDisabled,
+  } = message.body as UnpackExplanation;
+  const saidAt = `Said at ${formatSaidAt(passage.start)}`;
   // A share made on this visit is newer than what the card had when it loaded
   const earlierShareOutcome: UnpackShareOutcome | undefined =
     shareOutcome ?? (groupChatShare && { ok: true, ...groupChatShare });
@@ -188,9 +208,19 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
         className="w-full rounded-xl overflow-hidden shadow-sm border border-[#D1C4E9] text-sm text-gray-800"
       >
         <p className="px-4 pt-3 bg-white">
-          <span className="inline-block rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-xs font-semibold text-[#3730A3]">
-            Said at {formatSaidAt(passage.start)}
-          </span>
+          {onShowInTranscript ? (
+            <button
+              type="button"
+              onClick={() => onShowInTranscript({ chunkIds, range })}
+              className="min-h-6 rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-xs font-semibold text-[#3730A3] hover:bg-[#E0E7FF] hover:underline"
+            >
+              {saidAt} · Show in transcript
+            </button>
+          ) : (
+            <span className="inline-block rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-xs font-semibold text-[#3730A3]">
+              {saidAt}
+            </span>
+          )}
         </p>
 
         <section className="px-4 py-3 bg-white border-l-[3px] border-l-[#7B78E5]">

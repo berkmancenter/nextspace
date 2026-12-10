@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
 
 /**
  * Custom hook to handle automatic scrolling to bottom of messages
@@ -6,7 +6,11 @@ import { useRef, useEffect, useState } from 'react';
  * @param messages The array of messages to monitor for changes
  * @returns An object containing refs and functions for managing auto-scroll behavior
  */
-export function useAutoScroll<T extends any[]>(messages: T) {
+export function useAutoScroll<T extends any[]>(
+  messages: T,
+  /** The newest message's element to show from its top instead of scrolling to the bottom, or null. */
+  getNewestMessageToShowFromTop?: (messages: T) => HTMLElement | null,
+) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const prevLengthRef = useRef(0);
@@ -19,15 +23,27 @@ export function useAutoScroll<T extends any[]>(messages: T) {
     }
   };
 
+  /** Lines up the top of a message with the top of the list. Unlike scrollIntoView, it never scrolls the
+   * page or a panel around the list, which would push a banner above it out of view and lift the input. */
+  const scrollToTopOf = useCallback((messageElement: HTMLElement) => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTop += messageElement.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  }, []);
+
   useEffect(() => {
     const currentLength = messages.length;
 
     // Only scroll if the length increased and the user is already at the bottom
     if (currentLength > prevLengthRef.current && currentLength > 0 && isAtBottomRef.current) {
-      scrollToBottom();
+      const newestMessageElement = getNewestMessageToShowFromTop?.(messages);
+      if (newestMessageElement) scrollToTopOf(newestMessageElement);
+      else scrollToBottom();
     }
 
     prevLengthRef.current = currentLength;
+    // Scrolls only when a message arrives, not when the list or the callback is rebuilt on a re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length]);
 
   useEffect(() => {
@@ -51,5 +67,5 @@ export function useAutoScroll<T extends any[]>(messages: T) {
     return () => msgContainer.removeEventListener('scroll', handleScroll);
   }, []);
 
-  return { messagesEndRef, messagesContainerRef, scrollToBottom, isAtBottom };
+  return { messagesEndRef, messagesContainerRef, scrollToBottom, scrollToTopOf, isAtBottom };
 }

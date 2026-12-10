@@ -5,6 +5,7 @@ import {
   formatTime,
   formatTimeRange,
   pickCatchUpChunks,
+  chunksNamedIn,
 } from '../../utils/catchUp';
 import { PseudonymousMessage } from '../../types.internal';
 
@@ -164,5 +165,23 @@ describe('buildCatchUpRequest', () => {
       chunkIds: [],
       destination: 'privateChat',
     });
+  });
+});
+
+describe('chunksNamedIn', () => {
+  const chunks = ['c1', 'c2', 'c3'].map((id) => makeChunk(id));
+  const message = (body: unknown) => ({ id: 'message', body }) as PseudonymousMessage;
+
+  it("keeps the chunks a Private Chat message names, in the transcript's order", () => {
+    const named = chunksNamedIn(
+      [message({ type: 'catch_up_summary', chunkIds: ['c3', 'c1'] }), message({ type: 'unpack_request', chunkIds: ['c1'] })],
+      chunks,
+    );
+
+    expect(named.map(({ id }) => id)).toEqual(['c1', 'c3']);
+  });
+
+  it('ignores messages without chunk IDs', () => {
+    expect(chunksNamedIn([message('Plain text'), message({ type: 'text' })], chunks)).toEqual([]);
   });
 });

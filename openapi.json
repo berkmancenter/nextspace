@@ -5248,7 +5248,7 @@
     "/unpack/{conversationId}/preview": {
       "post": {
         "summary": "Preview an explanation of a transcript passage",
-        "description": "Explains the passage a participant selected and records their ask. The browser sends only chunk IDs and character positions; the server rebuilds the quote from the saved transcript and widens it to whole sentences, so people who select roughly the same words share one saved explanation. The first request for a passage waits for the AI model, up to about 25 seconds before answering unpackFailed; the explanation is still saved for a retry. Later requests are answered from the saved copy. Each participant can start a limited number of new explanations per minute; answers from the saved copy don't count.\n",
+        "description": "Explains the passage a participant selected and records their ask. The browser sends only chunk IDs and character positions; the server rebuilds the quote from the saved transcript and widens it to whole sentences, so people who select roughly the same words share one saved explanation. The first request for a passage waits for the AI model, up to about 25 seconds before answering unpackFailed; the explanation is still saved for a retry. Later requests are answered from the saved copy. Each participant can start a limited number of new explanations per minute; answers from the saved copy don't count. When the participant already sent this passage to their Private Chat, the answer comes from that card and says so in sentToPrivateChat.\n",
         "tags": [
           "Unpack"
         ],
@@ -7210,6 +7210,25 @@
                     "$ref": "#/components/schemas/UnpackVisual"
                   }
                 ]
+              }
+            }
+          },
+          "sentToPrivateChat": {
+            "type": "object",
+            "description": "Only present when this participant already sent this passage to their Private Chat and the card is still there. The explanation then comes from that card, with no visual, and no new explanation is written.",
+            "required": [
+              "messageId",
+              "sentAt"
+            ],
+            "properties": {
+              "messageId": {
+                "type": "string",
+                "description": "ID of the Private Chat card."
+              },
+              "sentAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the card was posted."
               }
             }
           }

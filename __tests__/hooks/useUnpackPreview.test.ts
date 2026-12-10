@@ -62,6 +62,16 @@ describe('useUnpackPreview', () => {
     expect(result.current.state).toEqual({ status: 'ready', explanation: preview.explanation });
   });
 
+  it('says where the card is when this participant already sent the passage to Private Chat', async () => {
+    const sentToPrivateChat = { messageId: 'card-1', sentAt: '2025-10-17T13:52:00Z' };
+    mockSendData.mockResolvedValue({ ...preview, sentToPrivateChat });
+    const { result } = renderHook(() => useUnpackPreview('conv-1', range, passcode));
+
+    await act(async () => jest.advanceTimersByTime(UNPACK_PREVIEW_DELAY_MS));
+
+    expect(result.current.state).toEqual({ status: 'ready', explanation: preview.explanation, sentToPrivateChat });
+  });
+
   it('asks only about the newest selection when it changes before the delay ends', async () => {
     mockSendData.mockResolvedValue(preview);
     const { rerender } = renderHook(({ selected }) => useUnpackPreview('conv-1', selected, passcode), {

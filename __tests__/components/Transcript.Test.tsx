@@ -1,12 +1,15 @@
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import userEvent from '@testing-library/user-event';
-import { Transcript } from '../../components/Transcript';
+import { ComponentProps } from 'react';
+import { Transcript as TranscriptPanel } from '../../components/Transcript';
+import { useTranscriptChunks, UseTranscriptChunksParams } from '../../hooks/useTranscriptChunks';
 import { KEYBOARD_SELECTION_SETTLE_MS } from '../../hooks/useTranscriptSelection';
 import { RetrieveData, SendData } from '../../utils';
 import { trackConversationEvent, trackFeatureUsage } from '../../utils/analytics';
 import { ConversationTypeProvider } from '../../context/ConversationTypeContext';
 import { formatTime } from '../../utils/catchUp';
+import { TranscriptFocus } from '../../types.internal';
 
 jest.mock('../../utils', () => ({
   RetrieveData: jest.fn(),
@@ -42,6 +45,20 @@ const mockDuration = {
 jest.mock('../../hooks/useVisibilityAwareDuration', () => ({
   useVisibilityAwareDuration: jest.fn(() => mockDuration),
 }));
+
+type TranscriptTestProps = Omit<ComponentProps<typeof TranscriptPanel>, 'transcript'> & UseTranscriptChunksParams;
+
+/** Renders Transcript the way the pages do, with the page's copy of the transcript from the real hook. */
+function Transcript({ socket, lastReconnectTime, setErrorMessage, ...props }: TranscriptTestProps) {
+  const transcript = useTranscriptChunks({
+    socket,
+    conversationId: props.conversationId,
+    transcriptPasscode: props.transcriptPasscode,
+    lastReconnectTime,
+    setErrorMessage,
+  });
+  return <TranscriptPanel {...props} transcript={transcript} />;
+}
 
 describe('Transcript', () => {
   const mockSocket = {
@@ -792,59 +809,6 @@ describe('Transcript', () => {
     expect(range.collapsed).toBe(false);
     expect(range.toString()).toContain('world');
     expect(range.toString()).toContain('Second');
-  });
-
-  it('tells the page which transcript chunks it has, including new ones', async () => {
-    const onMessagesChange = jest.fn();
-    render(<Transcript {...baseProps} onMessagesChange={onMessagesChange} />);
-    await screen.findByText('Hello world');
-
-    const messageHandler = mockSocket.on.mock.calls.find((call) => call[0] === 'message:new')?.[1];
-    act(() => {
-      messageHandler({ id: 'm3', channels: ['transcript'], createdAt: '2025-10-17T12:03:00Z', body: { text: 'New' } });
-    });
-
-    const latestChunks = onMessagesChange.mock.calls[onMessagesChange.mock.calls.length - 1][0];
-    expect(latestChunks.map((chunk: { id: string }) => chunk.id)).toEqual(['m1', 'm2', 'm3']);
-  });
-
-  it('tells the page nothing until the first load finishes', async () => {
-    let finishLoading: (messages: unknown[]) => void = () => {};
-    (RetrieveData as jest.Mock).mockImplementation((url: string) => {
-      if (url.startsWith('messages/')) return new Promise((resolve) => (finishLoading = resolve));
-      return Promise.resolve({ transcript: { status: 'active' } });
-    });
-    const onMessagesChange = jest.fn();
-    render(<Transcript {...baseProps} onMessagesChange={onMessagesChange} />);
-    await waitFor(() => expect(RetrieveData).toHaveBeenCalledWith(expect.stringMatching(/^messages\//), expect.anything()));
-
-    expect(onMessagesChange).not.toHaveBeenCalled();
-
-    await act(async () => finishLoading([]));
-
-    expect(onMessagesChange).toHaveBeenLastCalledWith([]);
-  });
-
-  it.each([
-    ['refuses the passcode', () => Promise.resolve({ error: true, message: { message: 'Incorrect passcode' } })],
-    ['throws', () => Promise.reject(new Error('Network down'))],
-  ])('tells the page nothing when the first load %s', async (_outcome, failedLoad) => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    (RetrieveData as jest.Mock).mockImplementation((url: string) => {
-      if (url.startsWith('messages/')) return failedLoad();
-      return Promise.resolve({ transcript: { status: 'active' } });
-    });
-    const onMessagesChange = jest.fn();
-    render(<Transcript {...baseProps} onMessagesChange={onMessagesChange} />);
-    await waitFor(() => expect(RetrieveData).toHaveBeenCalledWith(expect.stringMatching(/^messages\//), expect.anything()));
-
-    const messageHandler = mockSocket.on.mock.calls.find((call) => call[0] === 'message:new')?.[1];
-    act(() => {
-      messageHandler({ id: 'm3', channels: ['transcript'], createdAt: '2025-10-17T12:03:00Z', body: { text: 'New' } });
-    });
-
-    expect(onMessagesChange).not.toHaveBeenCalled();
-    consoleError.mockRestore();
   });
 
   it('shows chunk times the same way Private Chat lists them', async () => {
@@ -2513,6 +2477,31 @@ describe('Transcript', () => {
       );
     });
 
+    it('opens Private Chat at the card for a passage already sent there, leaving focus to Private Chat', async () => {
+      (SendData as jest.Mock).mockImplementation((url: string) =>
+        Promise.resolve(
+          url.endsWith('/preview')
+            ? {
+                askId: 'ask-1',
+                explanation: { whatTheyreSaying: 'The speaker explains how caselaw grows.' },
+                sentToPrivateChat: { messageId: 'card-1', sentAt: '2025-10-17T13:52:00Z' },
+              }
+            : undefined,
+        ),
+      );
+      const onViewInPrivateChat = jest.fn();
+      const user = setupUser();
+      render(<Transcript {...baseProps} unpack={{ onViewInPrivateChat }} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+
+      await user.click(await screen.findByRole('button', { name: 'View in Private Chat' }));
+
+      expect(onViewInPrivateChat).toHaveBeenCalledWith('card-1');
+      expect(panel()).not.toBeInTheDocument();
+      expect(chunkElement(unpackMessages[1].body)).not.toHaveFocus();
+    });
+
     describe('after sending', () => {
       it('tells the page, with when the passage was said, and shows the confirmation in the preview', async () => {
         respondToSend();
@@ -2689,6 +2678,139 @@ describe('Transcript', () => {
       // The header's recording dot has its own axe finding, outside the Unpacker
       expect(await axe(scrollingList.parentElement!)).toHaveNoViolations();
       expect(await axe(container.querySelector('[data-unpack-panel-root]')!)).toHaveNoViolations();
+    });
+
+    describe('showing a passage from Private Chat', () => {
+      const FIRST_SENTENCE = 'We built on the Caselaw Access Project.';
+      const cardPassage = {
+        chunkIds: ['u1'],
+        range: { startMessageId: 'u1', startOffset: 0, endMessageId: 'u1', endOffset: FIRST_SENTENCE.length },
+      };
+      const chunkById = (id: string) => document.querySelector(`[data-message-id="${id}"]`) as HTMLElement;
+      const marksIn = (id: string) => Array.from(chunkById(id).querySelectorAll('mark')).map((mark) => mark.textContent);
+
+      const renderThenFocus = async (focusPassage: TranscriptFocus, props: Record<string, unknown> = { unpack: {} }) => {
+        const { rerender, container } = render(<Transcript {...baseProps} {...props} />);
+        await screen.findByText(unpackMessages[1].body);
+        rerender(<Transcript {...baseProps} {...props} focusPassage={focusPassage} />);
+        return { rerender, container };
+      };
+
+      it("scrolls to a card's passage, highlights only its words and moves focus there", async () => {
+        await renderThenFocus({ requestId: 1, ...cardPassage });
+
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        expect(marksIn('u1')).toEqual([FIRST_SENTENCE]);
+        expect(chunkById('u1')).toHaveTextContent(unpackMessages[0].body);
+        expect(chunkById('u1').scrollIntoView).toHaveBeenCalled();
+      });
+
+      it('highlights every whole chunk of a catch-up', async () => {
+        await renderThenFocus({ requestId: 1, chunkIds: ['u1', 'u2'] });
+
+        await waitFor(() => expect(marksIn('u2')).toEqual([unpackMessages[1].body]));
+        expect(marksIn('u1')).toEqual([unpackMessages[0].body]);
+      });
+
+      it('scrolls again when asked for the same passage again', async () => {
+        const { rerender } = await renderThenFocus({ requestId: 1, ...cardPassage });
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        (Element.prototype.scrollIntoView as jest.Mock).mockClear();
+        act(() => chunkById('u2').focus());
+
+        rerender(<Transcript {...baseProps} unpack={{}} focusPassage={{ requestId: 2, ...cardPassage }} />);
+
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+      });
+
+      it("moves focus to the passage even once the event's Unpacker has closed", async () => {
+        await renderThenFocus({ requestId: 1, ...cardPassage }, {});
+
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+        expect(chunkById('u1')).toHaveAttribute('tabindex', '-1');
+      });
+
+      it('drops the highlight once the participant picks a passage to unpack', async () => {
+        const user = setupUser();
+        await renderThenFocus({ requestId: 1, ...cardPassage });
+        await waitFor(() => expect(marksIn('u1')).toEqual([FIRST_SENTENCE]));
+
+        await openWithKeyboard(user, unpackMessages[1].body);
+
+        expect(marksIn('u1')).toEqual([]);
+      });
+
+      it('has no accessibility violations with a passage highlighted', async () => {
+        await renderThenFocus({ requestId: 1, ...cardPassage });
+        await waitFor(() => expect(chunkById('u1')).toHaveFocus());
+
+        expect(await axe(chunkById('u1').parentElement!.parentElement!.parentElement!)).toHaveNoViolations();
+      });
+    });
+
+    describe('passages this participant unpacked', () => {
+      const FIRST_SENTENCE = 'We built on the Caselaw Access Project.';
+      const unpacked = {
+        messageId: 'card-1',
+        chunkIds: ['u1'],
+        range: { startMessageId: 'u1', startOffset: 0, endMessageId: 'u1', endOffset: FIRST_SENTENCE.length },
+      };
+      const chunkById = (id: string) => document.querySelector(`[data-message-id="${id}"]`) as HTMLElement;
+      const underlinedIn = (id: string) =>
+        Array.from(chunkById(id).querySelectorAll('[data-chunk-text] span')).map((span) => span.textContent);
+
+      it('labels and underlines them', async () => {
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} />);
+        await screen.findByText(unpackMessages[1].body);
+
+        expect(within(chunkById('u1')).getByText('Unpacked')).toBeInTheDocument();
+        expect(underlinedIn('u1')).toEqual([FIRST_SENTENCE]);
+        expect(within(chunkById('u2')).queryByText('Unpacked')).not.toBeInTheDocument();
+        expect(underlinedIn('u2')).toEqual([]);
+      });
+
+      it('labels only the first chunk of a passage that spans two', async () => {
+        const twoChunks = {
+          messageId: 'card-2',
+          chunkIds: ['u1', 'u2'],
+          range: { startMessageId: 'u1', startOffset: 40, endMessageId: 'u2', endOffset: 12 },
+        };
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[twoChunks]} />);
+        await waitFor(() => expect(chunkById('u2')).toBeInTheDocument());
+
+        expect(within(chunkById('u1')).getByText('Unpacked')).toBeInTheDocument();
+        expect(within(chunkById('u2')).queryByText('Unpacked')).not.toBeInTheDocument();
+        expect(underlinedIn('u1')).toEqual(['It has millions of decisions.']);
+        expect(underlinedIn('u2')).toEqual(['Precedential']);
+      });
+
+      it('says "Unpacking below" instead while the passage is picked again', async () => {
+        const user = setupUser();
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} />);
+        await screen.findByText(unpackMessages[1].body);
+
+        chunkById('u1').focus();
+        await user.keyboard('{Enter}');
+
+        expect(within(chunkById('u1')).getByText('Unpacking below')).toBeInTheDocument();
+        expect(within(chunkById('u1')).queryByText('Unpacked')).not.toBeInTheDocument();
+      });
+
+      it('leaves them off the presentation screen, which the whole room reads', async () => {
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} presentation />);
+        await screen.findByText(unpackMessages[1].body);
+
+        expect(within(chunkById('u1')).queryByText('Unpacked')).not.toBeInTheDocument();
+        expect(underlinedIn('u1')).toEqual([]);
+      });
+
+      it('has no accessibility violations', async () => {
+        render(<Transcript {...baseProps} unpack={{}} unpackedPassages={[unpacked]} />);
+        await screen.findByText(unpackMessages[1].body);
+
+        expect(await axe(chunkById('u1').parentElement!.parentElement!.parentElement!)).toHaveNoViolations();
+      });
     });
 
     describe('Catch me up', () => {

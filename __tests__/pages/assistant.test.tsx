@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EventAssistantRoom from '../../pages/assistant';
 import PresentationRoom from '../../pages/present';
@@ -49,6 +49,30 @@ const socketHandlers = (event: string): Function[] => {
 jest.mock('socket.io-client', () => ({
   io: jest.fn(() => mockSocket),
 }));
+
+const mockChatPanelRenders = { groupChat: 0, privateChat: 0 };
+
+/** Counts a chat panel's renders, keeping it memoized when the real one is. */
+function mockCountRenders(panel: any, key: keyof typeof mockChatPanelRenders) {
+  const React = jest.requireActual('react');
+  const isMemo = panel.$$typeof === Symbol.for('react.memo');
+  const render = isMemo ? panel.type : panel;
+  const Counted = (props: unknown) => {
+    mockChatPanelRenders[key]++;
+    return render(props);
+  };
+  return isMemo ? React.memo(Counted) : Counted;
+}
+
+jest.mock('../../components/GroupChatPanel', () => {
+  const actual = jest.requireActual('../../components/GroupChatPanel');
+  return { ...actual, GroupChatPanel: mockCountRenders(actual.GroupChatPanel, 'groupChat') };
+});
+
+jest.mock('../../components/AssistantChatPanel', () => {
+  const actual = jest.requireActual('../../components/AssistantChatPanel');
+  return { ...actual, AssistantChatPanel: mockCountRenders(actual.AssistantChatPanel, 'privateChat') };
+});
 
 // Mock SessionManager
 jest.mock('../../utils/SessionManager', () => {
@@ -175,8 +199,22 @@ jest.mock('../../components/messages', () => ({
     );
   },
   CatchUpSummaryMessage: ({ message }: any) => <div data-testid="catch-up-summary-message">{message.body.inShort}</div>,
-  UnpackExplanationMessage: ({ message, onShareToGroupChat, onOpenGroupChatPost, shareOutcome }: any) => (
+  UnpackExplanationMessage: ({
+    message,
+    onShareToGroupChat,
+    onOpenGroupChatPost,
+    shareOutcome,
+    onShowInTranscript,
+  }: any) => (
     <div data-testid="unpack-explanation-message">
+      {onShowInTranscript && (
+        <button
+          type="button"
+          onClick={() => onShowInTranscript({ chunkIds: message.body.chunkIds, range: message.body.range })}
+        >
+          Show in transcript
+        </button>
+      )}
       {shareOutcome?.ok && <p>Shared earlier</p>}
       {message.body.groupChatShare && (
         <button type="button" onClick={() => onOpenGroupChatPost(message.body.groupChatShare.messageId)}>
@@ -3062,6 +3100,162 @@ describe('EventAssistantRoom', () => {
         );
       });
     };
+
+    it.each([
+      ['Group Chat', 'groupChat'],
+      ['Private Chat', 'privateChat'],
+    ] as const)("doesn't re-render %s for each new caption", async (tabLabel, panel) => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      await renderRoom();
+      await userEvent.click(screen.getAllByLabelText(tabLabel)[0]);
+      await screen.findByText(chunk.body);
+      mockChatPanelRenders[panel] = 0;
+
+      act(() => {
+        socketHandlers('message:new').forEach((handler) =>
+          handler({ ...chunk, id: 'chunk-2', createdAt: '2025-10-17T10:44:00Z', body: 'A newer caption.' }),
+        );
+      });
+      await screen.findByText('A newer caption.');
+
+      expect(mockChatPanelRenders[panel]).toBe(0);
+    });
+
+    it("labels passages from the participant's own Private Chat cards as Unpacked", async () => {
+      withUnpacker([{ name: 'unpacker', enabled: true }]);
+      const card = {
+        id: 'card-1',
+        bodyType: 'json',
+        fromAgent: true,
+        channels: ['direct-user-123-agent-123'],
+        createdAt: '2025-10-17T10:45:00Z',
+        body: {
+          type: 'unpack_explanation',
+          mode: 'passage',
+          destination: 'privateChat',
+          chunkIds: [chunk.id],
+          range: { startMessageId: chunk.id, startOffset: 0, endMessageId: chunk.id, endOffset: chunk.body.length },
+        },
+      };
+      const loadTranscript = (RetrieveData as jest.Mock).getMockImplementation()!;
+      (RetrieveData as jest.Mock).mockImplementation((path: string) =>
+        path.includes('channel=direct-') ? Promise.resolve([card]) : loadTranscript(path),
+      );
+      await renderRoom();
+
+      const transcriptChunk = await waitFor(() => document.querySelector(`[data-message-id="${chunk.id}"]`)!);
+
+      await waitFor(() => expect(within(transcriptChunk as HTMLElement).getByText('Unpacked')).toBeInTheDocument());
+    });
+
+    describe('Show in transcript on a Private Chat card', () => {
+      const realMatchMedia = window.matchMedia;
+      // jsdom has no matchMedia, so each test says whether the screen is narrower than 1024 pixels.
+      const mockScreenWidth = ({ phone }: { phone: boolean }) => {
+        window.matchMedia = jest.fn((query: string) => ({
+          matches: phone && query.includes('max-width'),
+          media: query,
+          onchange: null,
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn(),
+          addListener: jest.fn(),
+          removeListener: jest.fn(),
+          dispatchEvent: jest.fn(),
+        })) as unknown as typeof window.matchMedia;
+      };
+      afterEach(() => {
+        window.matchMedia = realMatchMedia;
+      });
+
+      const card = {
+        id: 'card-1',
+        bodyType: 'json',
+        fromAgent: true,
+        channels: ['direct-user-123-agent-123'],
+        createdAt: '2025-10-17T10:45:00Z',
+        body: {
+          type: 'unpack_explanation',
+          mode: 'passage',
+          destination: 'privateChat',
+          chunkIds: [chunk.id],
+          range: { startMessageId: chunk.id, startOffset: 0, endMessageId: chunk.id, endOffset: 11 },
+        },
+      };
+      const isCurrentTab = (label: string) =>
+        screen.getAllByLabelText(label).some((tab) => tab.getAttribute('aria-current') === 'page');
+
+      const showCardInTranscript = async () => {
+        withUnpacker([{ name: 'unpacker', enabled: true }]);
+        const loadTranscript = (RetrieveData as jest.Mock).getMockImplementation()!;
+        (RetrieveData as jest.Mock).mockImplementation((path: string) =>
+          path.includes('channel=direct-') ? Promise.resolve([card]) : loadTranscript(path),
+        );
+        await renderRoom();
+        await userEvent.click(screen.getAllByLabelText('Private Chat')[0]);
+        await userEvent.click(await screen.findByRole('button', { name: 'Show in transcript' }));
+      };
+
+      it('switches to the Transcript tab on a phone and moves focus to the passage', async () => {
+        mockScreenWidth({ phone: true });
+
+        await showCardInTranscript();
+
+        await waitFor(() => expect(isCurrentTab('Transcript')).toBe(true));
+        await waitFor(() => expect(document.activeElement).toHaveAttribute('data-message-id', chunk.id));
+      });
+
+      it('stays on Private Chat on a wide screen and shows the passage in the side panel', async () => {
+        mockScreenWidth({ phone: false });
+
+        await showCardInTranscript();
+
+        await waitFor(() => expect(document.activeElement).toHaveAttribute('data-message-id', chunk.id));
+        expect(isCurrentTab('Private Chat')).toBe(true);
+      });
+    });
+
+    it('opens Private Chat at the card when the participant views a passage they already unpacked', async () => {
+      const realScrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = jest.fn();
+      try {
+        withUnpacker([{ name: 'unpacker', enabled: true }]);
+        const card = {
+          id: 'card-1',
+          bodyType: 'json',
+          fromAgent: true,
+          channels: ['direct-user-123-agent-123'],
+          createdAt: '2025-10-17T10:45:00Z',
+          body: { type: 'unpack_explanation', mode: 'passage', destination: 'privateChat', chunkIds: [chunk.id] },
+        };
+        const loadTranscript = (RetrieveData as jest.Mock).getMockImplementation()!;
+        (RetrieveData as jest.Mock).mockImplementation((path: string) =>
+          path.includes('channel=direct-') ? Promise.resolve([card]) : loadTranscript(path),
+        );
+        (SendData as jest.Mock).mockImplementation((path: string) =>
+          path.endsWith('/preview')
+            ? Promise.resolve({
+                askId: 'ask-1',
+                explanation: { whatTheyreSaying: 'The speaker says a few circuits carry most of the weight.' },
+                sentToPrivateChat: { messageId: card.id, sentAt: card.createdAt },
+              })
+            : new Promise(() => {}),
+        );
+        const user = userEvent.setup();
+        await renderRoom();
+        const chunkElement = (await screen.findByText(chunk.body)).closest('[data-message-id]') as HTMLElement;
+        chunkElement.focus();
+        await user.keyboard('{Enter}');
+
+        await user.click(await screen.findByRole('button', { name: 'View in Private Chat' }));
+
+        await waitFor(() => expect(document.getElementById('private-chat-message-card-1')).toHaveFocus());
+        expect(screen.getAllByLabelText('Private Chat').some((tab) => tab.getAttribute('aria-current') === 'page')).toBe(
+          true,
+        );
+      } finally {
+        Element.prototype.scrollIntoView = realScrollIntoView;
+      }
+    });
 
     it('offers the Unpacker on the transcript when the event turns it on', async () => {
       withUnpacker([{ name: 'unpacker', enabled: true }]);

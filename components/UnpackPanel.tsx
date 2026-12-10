@@ -13,6 +13,7 @@ import {
 } from '../types.internal';
 import { formatTimeRange } from '../utils/catchUp';
 import {
+  formatSaidAt,
   isPassageTooLong,
   passageChunkIds,
   passageKey,
@@ -34,6 +35,8 @@ interface UnpackPanelProps {
   confirmIn: UnpackConfirmPlace;
   onSent: (status: 'sent' | 'pending') => void;
   onClose: (reason: UnpackCloseReason) => void;
+  /** Opens Private Chat at a card. Leave out to offer no way there from a passage that was already sent. */
+  onViewInPrivateChat?: (messageId: string) => void;
   /** Defaults to true. Read each time the panel opens a new passage. */
   focusOnOpen?: boolean;
 }
@@ -44,6 +47,9 @@ const PANEL_SIZE = { unmeasuredMin: 25, max: 75, initial: 45, step: 5 };
 const labelClassName = 'text-[11px] font-bold uppercase tracking-[0.08em]';
 const closeButtonClassName =
   'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-[#EDE9FE] text-[#312E81] hover:bg-[#DDD6FE] lg:h-[30px] lg:w-[30px]';
+
+const primaryButtonClassName =
+  'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border-0 bg-[#4845D2] px-3.5 py-2.5 text-center text-white hover:bg-[#3B38B8] aria-disabled:cursor-not-allowed aria-disabled:opacity-60 lg:min-h-0 lg:items-start lg:self-start lg:rounded-[10px] lg:px-3 lg:text-left';
 
 const clampSize = (size: number, min: number) => Math.min(PANEL_SIZE.max, Math.max(min, Math.round(size)));
 
@@ -179,7 +185,18 @@ const UnpackPanelContent: FC<
     focusOnOpen: boolean;
     contentRef: (element: HTMLDivElement | null) => void;
   }
-> = ({ focusOnOpen, contentRef, conversationId, transcriptPasscode, selection, chunks, confirmIn, onSent, onClose }) => {
+> = ({
+  focusOnOpen,
+  contentRef,
+  conversationId,
+  transcriptPasscode,
+  selection,
+  chunks,
+  confirmIn,
+  onSent,
+  onClose,
+  onViewInPrivateChat,
+}) => {
   const botName = useBotName();
   const titleId = useId();
   const sendLabelId = useId();
@@ -212,6 +229,7 @@ const UnpackPanelContent: FC<
     transcriptPasscode,
   );
 
+  const alreadySent = preview.status === 'ready' ? preview.sentToPrivateChat : undefined;
   const passageError: UnpackErrorReason | null = !widened ? 'selectionBackwards' : tooLong ? 'selectionTooLong' : null;
   const previewErrorCopy = passageError
     ? unpackErrorCopy(passageError, botName)
@@ -246,6 +264,12 @@ const UnpackPanelContent: FC<
     if (confirmIn === 'privateChat') onClose('sent');
   };
 
+  const handleViewInPrivateChat = () => {
+    if (!alreadySent || !onViewInPrivateChat) return;
+    onViewInPrivateChat(alreadySent.messageId);
+    onClose('viewedInPrivateChat');
+  };
+
   const handleRetry = () => {
     retry();
     previewRef.current?.focus();
@@ -269,10 +293,13 @@ const UnpackPanelContent: FC<
         <div className={confirmed ? 'sr-only' : 'flex items-center justify-between gap-2'}>
           <div className="flex flex-col gap-0.5">
             <h2 id={titleId} className="m-0 text-base font-bold">
-              Unpack this with {botName}
+              {alreadySent ? 'You already unpacked this' : `Unpack this with ${botName}`}
             </h2>
-            {passageIds.length > 1 && !overLimit && (
-              <p className="m-0 text-xs text-[#4B5563]">{passageCountLine(chunks, passageIds)}</p>
+            {alreadySent ? (
+              <p className="m-0 text-xs text-[#4B5563]">at {formatSaidAt(alreadySent.sentAt)}</p>
+            ) : (
+              passageIds.length > 1 &&
+              !overLimit && <p className="m-0 text-xs text-[#4B5563]">{passageCountLine(chunks, passageIds)}</p>
             )}
           </div>
           {!confirmed && (
@@ -296,7 +323,13 @@ const UnpackPanelContent: FC<
               </>
             ) : (
               <>
-                <span className={`${labelClassName} text-[#4845D2]`}>{botName}&apos;s explanation · Preview</span>
+                {alreadySent ? (
+                  <span className={`${labelClassName} text-[#4845D2]`}>
+                    <span className="hidden lg:inline">{botName}&apos;s explanation · </span>In your Private Chat
+                  </span>
+                ) : (
+                  <span className={`${labelClassName} text-[#4845D2]`}>{botName}&apos;s explanation · Preview</span>
+                )}
                 {previewErrorCopy ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="m-0 text-[15px] text-[#B91C1C]">{previewErrorCopy.message}</p>
@@ -325,7 +358,24 @@ const UnpackPanelContent: FC<
           {confirmed && <SentConfirmation pending={sent.status === 'pending'} onClose={onClose} />}
         </div>
 
-        {!confirmed && !overLimit && (
+        {alreadySent && onViewInPrivateChat && (
+          <button
+            type="button"
+            onClick={handleViewInPrivateChat}
+            aria-labelledby={sendLabelId}
+            aria-describedby={sendHintId}
+            className={primaryButtonClassName}
+          >
+            <span id={sendLabelId} className="text-[15px] font-semibold lg:text-sm">
+              View in Private Chat
+            </span>
+            <span id={sendHintId} className="text-xs text-[#E0E7FF]">
+              Jumps to {botName}&apos;s full explanation
+            </span>
+          </button>
+        )}
+
+        {!confirmed && !overLimit && !alreadySent && (
           <div className="flex flex-col gap-2">
             {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */}
             <button
@@ -334,7 +384,7 @@ const UnpackPanelContent: FC<
               aria-disabled={!canSend}
               aria-labelledby={sendLabelId}
               aria-describedby={sendHintId}
-              className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border-0 bg-[#4845D2] px-3.5 py-2.5 text-center text-white hover:bg-[#3B38B8] aria-disabled:cursor-not-allowed aria-disabled:opacity-60 lg:min-h-0 lg:items-start lg:self-start lg:rounded-[10px] lg:px-3 lg:text-left"
+              className={primaryButtonClassName}
             >
               <span id={sendLabelId} className="text-[15px] font-semibold lg:text-sm">
                 Send full description to my Private Chat

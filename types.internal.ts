@@ -694,7 +694,7 @@ export interface UnpackErrorCopy {
 export type UnpackPreviewState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; explanation: UnpackPreviewExplanation }
+  | { status: 'ready'; explanation: UnpackPreviewExplanation; sentToPrivateChat?: UnpackPreview['sentToPrivateChat'] }
   | { status: 'error'; reason?: UnpackErrorReason };
 
 /** pending means bot posts the card once the explanation is written. */
@@ -721,7 +721,7 @@ export interface TranscriptSelection {
 }
 
 /** sent: Private Chat took the transcript's place on screen. timedOut: the "sent" confirmation closed by itself. */
-export type UnpackCloseReason = 'escape' | 'closeButton' | 'sent' | 'timedOut';
+export type UnpackCloseReason = 'escape' | 'closeButton' | 'sent' | 'timedOut' | 'viewedInPrivateChat';
 
 /** Where the "sent" confirmation shows: in the panel when Private Chat is beside the transcript, otherwise in Private Chat. */
 export type UnpackConfirmPlace = 'panel' | 'privateChat';
@@ -761,4 +761,55 @@ export interface TranscriptCatchUp {
   /** The assistant is answering something else, so a new catch-up has to wait. */
   waiting?: boolean;
   unreadAnswer?: CatchUpNotice | null;
+}
+
+/**
+ * What the live transcript feed tells its listeners, each just before the chunk list changes (or fails to), so a
+ * view can measure its scroll position against the old list.
+ */
+export type TranscriptFeedEvent =
+  | { type: 'historyLoading' }
+  /** firstLoad is false for a reload after a reconnect. */
+  | { type: 'historyLoaded'; chunks: PseudonymousMessage[]; firstLoad: boolean }
+  /** refusal is the server's message when it refused the request, or null when the request failed. */
+  | { type: 'historyFailed'; refusal: string | null; firstLoad: boolean }
+  | { type: 'liveChunk' };
+
+/** One page's copy of the live transcript, from useTranscriptChunks. */
+export interface TranscriptFeed {
+  /** Oldest first. Empty until the history loads. */
+  chunks: PseudonymousMessage[];
+  /** Turns true after the first successful load, so an empty list then means there is no transcript yet. */
+  historyLoaded: boolean;
+  transcriptActive: boolean;
+  /** Returns a function that removes the listener. */
+  listen: (listener: (event: TranscriptFeedEvent) => void) => () => void;
+}
+
+/** Transcript chunks, oldest first, and where a passage starts and ends inside them. Without a range, every chunk is whole. */
+export interface TranscriptPassageRef {
+  chunkIds: string[];
+  range?: UnpackSelection;
+}
+
+/** Asks the transcript to scroll to a passage and highlight it. A new requestId repeats the same request. */
+export interface TranscriptFocus extends TranscriptPassageRef {
+  requestId: number;
+}
+
+/** A passage this participant sent to their Private Chat, and the card it became. */
+export interface UnpackedPassage extends TranscriptPassageRef {
+  messageId: string;
+}
+
+/** Character positions in one chunk's text, end exclusive. */
+export interface TextSpan {
+  start: number;
+  end: number;
+}
+
+export interface ChunkTextPiece {
+  text: string;
+  highlighted: boolean;
+  underlined: boolean;
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { CatchUpSummaryMessage } from '../../../components/messages/CatchUpSummaryMessage';
 import { PseudonymousMessage } from '../../../types.internal';
@@ -112,5 +113,28 @@ describe('CatchUpSummaryMessage', () => {
     );
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  describe('Show in transcript', () => {
+    it('turns the time range into a link that shows every summarized passage', async () => {
+      const onShowInTranscript = jest.fn();
+      render(<CatchUpSummaryMessage message={makeSummaryMessage()} onShowInTranscript={onShowInTranscript} />);
+
+      await userEvent.click(screen.getByRole('button', { name: /^10:43 to 10:45\sAM · Show in transcript$/ }));
+
+      expect(onShowInTranscript).toHaveBeenCalledWith({ chunkIds: ['chunk-1', 'chunk-2'] });
+    });
+
+    it('keeps the time range as plain text when the transcript cannot show the passages', () => {
+      render(<CatchUpSummaryMessage message={makeSummaryMessage()} />);
+
+      expect(screen.queryByRole('button', { name: /Show in transcript/ })).not.toBeInTheDocument();
+    });
+
+    it('has no accessibility violations with the link', async () => {
+      const { container } = render(<CatchUpSummaryMessage message={makeSummaryMessage()} onShowInTranscript={jest.fn()} />);
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
   });
 });

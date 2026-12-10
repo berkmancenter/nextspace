@@ -148,6 +148,37 @@ describe('UnpackExplanationMessage', () => {
 
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  describe('Show in transcript', () => {
+    const range = { startMessageId: 'chunk-1', startOffset: 4, endMessageId: 'chunk-2', endOffset: 12 };
+    const linkName = /^Said at 10:43\sAM · Show in transcript$/;
+
+    it('turns the time into a link to the passage when the transcript can show it', async () => {
+      const onShowInTranscript = jest.fn();
+      render(
+        <UnpackExplanationMessage message={makeExplanationMessage({ range })} onShowInTranscript={onShowInTranscript} />,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: linkName }));
+
+      expect(onShowInTranscript).toHaveBeenCalledWith({ chunkIds: ['chunk-1', 'chunk-2'], range });
+    });
+
+    it('keeps the time as plain text when the transcript cannot show the passage', () => {
+      render(<UnpackExplanationMessage message={makeExplanationMessage({ range })} />);
+
+      expect(screen.queryByRole('button', { name: /Show in transcript/ })).not.toBeInTheDocument();
+    });
+
+    it('has no accessibility violations with the link', async () => {
+      const { container } = render(
+        <UnpackExplanationMessage message={makeExplanationMessage({ range })} onShowInTranscript={jest.fn()} />,
+      );
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
   describe('Share to Group Chat', () => {
     const deferred = () => {
       let resolve!: (outcome: UnpackShareOutcome) => void;

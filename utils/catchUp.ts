@@ -127,3 +127,17 @@ export const buildCatchUpRequest = (chunks: PseudonymousMessage[], locale?: stri
   chunkIds: chunks.map((chunk) => chunk.id!),
   destination: 'privateChat',
 });
+
+/**
+ * The transcript chunks that any of these messages names in its body's chunkIds, such as catch-up requests and
+ * summaries. Lets Private Chat show passages without taking every new caption.
+ */
+export const chunksNamedIn = (
+  messages: PseudonymousMessage[],
+  transcriptChunks: PseudonymousMessage[],
+): PseudonymousMessage[] => {
+  const namedIds = new Set<string>(
+    messages.flatMap((message) => (Array.isArray(message.body?.chunkIds) ? message.body.chunkIds : [])),
+  );
+  return transcriptChunks.filter((chunk) => chunk.id && namedIds.has(chunk.id));
+};
