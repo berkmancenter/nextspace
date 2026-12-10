@@ -2102,6 +2102,15 @@ describe('AssistantChatPanel', () => {
   });
 
   describe('Unpacker passage card', () => {
+    // JSDOM has no layout, so it leaves scrollIntoView out.
+    const realScrollIntoView = Element.prototype.scrollIntoView;
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = jest.fn();
+    });
+    afterEach(() => {
+      Element.prototype.scrollIntoView = realScrollIntoView;
+    });
+
     const unpackExplanation = {
       id: 'answer-1',
       pseudonym: 'Berkie',
@@ -2150,14 +2159,6 @@ describe('AssistantChatPanel', () => {
     });
 
     describe('opening Private Chat at a card', () => {
-      const realScrollIntoView = Element.prototype.scrollIntoView;
-      beforeEach(() => {
-        Element.prototype.scrollIntoView = jest.fn();
-      });
-      afterEach(() => {
-        Element.prototype.scrollIntoView = realScrollIntoView;
-      });
-
       it('scrolls to the card and moves focus to it, then says it is done', async () => {
         const onFocusMessageHandled = jest.fn();
         render(
@@ -2171,7 +2172,7 @@ describe('AssistantChatPanel', () => {
 
         const card = screen.getByTestId('unpack-explanation-message').parentElement!;
         await waitFor(() => expect(card).toHaveFocus());
-        expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+        expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
         expect(onFocusMessageHandled).toHaveBeenCalled();
       });
 
@@ -2203,6 +2204,29 @@ describe('AssistantChatPanel', () => {
         render(<AssistantChatPanel {...baseProps} messages={[]} focusMessageId="answer-1" />);
 
         await waitFor(() => expect(screen.getByRole('heading', { name: /Welcome to/ })).toHaveFocus());
+      });
+    });
+
+    describe('when a new card arrives', () => {
+      it('scrolls to the top of the card instead of the bottom of the chat', async () => {
+        const { rerender, container } = render(<AssistantChatPanel {...baseProps} messages={[]} />);
+        const messagesContainer = container.querySelector('.overflow-y-auto')!;
+        Object.defineProperty(messagesContainer, 'scrollHeight', { configurable: true, value: 1000 });
+        const scrollTopSpy = jest.fn();
+        Object.defineProperty(messagesContainer, 'scrollTop', { configurable: true, set: scrollTopSpy, get: () => 0 });
+
+        rerender(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} />);
+
+        const card = screen.getByTestId('unpack-explanation-message').parentElement!;
+        await waitFor(() => expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start' }));
+        expect(scrollTopSpy).not.toHaveBeenCalledWith(1000);
+      });
+
+      it('opens Private Chat at the top of the card when it is the newest message', async () => {
+        render(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} />);
+
+        const card = screen.getByTestId('unpack-explanation-message').parentElement!;
+        await waitFor(() => expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start' }));
       });
     });
 

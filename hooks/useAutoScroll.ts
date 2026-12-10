@@ -6,7 +6,11 @@ import { useRef, useEffect, useState } from 'react';
  * @param messages The array of messages to monitor for changes
  * @returns An object containing refs and functions for managing auto-scroll behavior
  */
-export function useAutoScroll<T extends any[]>(messages: T) {
+export function useAutoScroll<T extends any[]>(
+  messages: T,
+  /** The newest message's element to show from its top instead of scrolling to the bottom, or null. */
+  getNewestMessageToShowFromTop?: (messages: T) => HTMLElement | null,
+) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const prevLengthRef = useRef(0);
@@ -24,10 +28,14 @@ export function useAutoScroll<T extends any[]>(messages: T) {
 
     // Only scroll if the length increased and the user is already at the bottom
     if (currentLength > prevLengthRef.current && currentLength > 0 && isAtBottomRef.current) {
-      scrollToBottom();
+      const newestMessageElement = getNewestMessageToShowFromTop?.(messages);
+      if (newestMessageElement) newestMessageElement.scrollIntoView({ block: 'start' });
+      else scrollToBottom();
     }
 
     prevLengthRef.current = currentLength;
+    // Scrolls only when a message arrives, not when the list or the callback is rebuilt on a re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length]);
 
   useEffect(() => {

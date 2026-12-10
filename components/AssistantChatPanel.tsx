@@ -34,6 +34,10 @@ type UnpackRequestBody = components['schemas']['UnpackRequestBody'];
 
 const privateChatMessageElementId = (messageId: string) => `private-chat-message-${messageId}`;
 
+// Early catch-up answers reused this type with mode lastMinute; only passage explanations get the card.
+const isPassageCard = (message: PseudonymousMessage) =>
+  message.body?.type === 'unpack_explanation' && (message.body as UnpackExplanation).mode === 'passage';
+
 interface AssistantChatPanelProps {
   messages: PseudonymousMessage[];
   pseudonym: string | null;
@@ -211,7 +215,12 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
   const timestampVisibility = getTimestampVisibility(parentMessages);
 
   // Auto-scroll based on parent messages only (not threaded replies)
-  const { messagesEndRef, messagesContainerRef } = useAutoScroll(parentMessages);
+  // A full explanation is taller than the screen, so the bottom of the chat would open it at its last line.
+  const { messagesEndRef, messagesContainerRef } = useAutoScroll(parentMessages, (loaded) => {
+    const newest = loaded[loaded.length - 1];
+    if (!newest?.id || !isPassageCard(newest)) return null;
+    return document.getElementById(privateChatMessageElementId(newest.id));
+  });
 
   // Runs after the auto-scroll above, so the card stays in view.
   const focusMessageLoaded = !!focusMessageId && parentMessages.some((message) => message.id === focusMessageId);
@@ -224,7 +233,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
       return;
     }
     const element = document.getElementById(privateChatMessageElementId(focusMessageId));
-    element?.scrollIntoView({ block: 'center' });
+    element?.scrollIntoView({ block: 'start' });
     element?.focus({ preventScroll: true });
     onFocusMessageHandled?.();
   }, [focusMessageId, focusMessageLoaded, onFocusMessageHandled]);
@@ -387,8 +396,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
       msg.id !== undefined &&
       msg.id === lastMessage?.id;
 
-    // Early catch-up answers reused this type with mode lastMinute; only passage explanations get this card.
-    if (messageType === 'unpack_explanation' && (msg.body as UnpackExplanation).mode === 'passage') {
+    if (isPassageCard(msg)) {
       return (
         <div
           id={msg.id ? privateChatMessageElementId(msg.id) : undefined}
