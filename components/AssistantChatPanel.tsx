@@ -21,7 +21,7 @@ import {
 import { getAvatarStyle, getAssistantAvatarStyle } from '../utils/avatarUtils';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { getTimestampVisibility, parseMessageBody } from '../utils/Helpers';
-import { describeCatchUpRequest, formatTime } from '../utils/catchUp';
+import { buildCatchUpRequest, describeCatchUpRequest, formatTime, pickCatchUpChunks } from '../utils/catchUp';
 import { components } from '../types';
 import { BotIcon } from './BotIcon';
 import { MediaLightbox } from './MediaLightbox';
@@ -52,7 +52,10 @@ interface AssistantChatPanelProps {
   inactive?: boolean;
   /** Called with no argument for a fresh catch-up, or with the failed request to resend it. */
   onCatchUp?: (retryOf?: UnpackRequestBody) => void;
-  /** Looked up by ID to list the passages in a catch-up request. */
+  /**
+   * Looked up by ID to list the passages in a catch-up request. Leave out when the page has no
+   * transcript loaded: Try again is then hidden for a typed catch-up, which needs passages to pick.
+   */
   transcriptChunks?: PseudonymousMessage[];
   /** Puts keyboard focus in the message box when the panel opens. */
   focusInputOnMount?: boolean;
@@ -86,7 +89,7 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
   onMarkAsRead,
   inactive = false,
   onCatchUp,
-  transcriptChunks = [],
+  transcriptChunks,
   focusInputOnMount = false,
   onShareUnpackToGroupChat,
   onOpenGroupChatPost,
@@ -95,7 +98,7 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
 }) => {
   const [inputFocusRequest, setInputFocusRequest] = useState(0);
   const transcriptChunksById = useMemo(
-    () => new Map(transcriptChunks.map((chunk) => [chunk.id, chunk])),
+    () => new Map((transcriptChunks ?? []).map((chunk) => [chunk.id, chunk])),
     [transcriptChunks],
   );
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
@@ -241,11 +244,24 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
   const lastMessage = messages[messages.length - 1];
   const waitingForThreadedReply = waitingForResponse && lastMessage?.parentMessage;
 
+  const findFailedCatchUpRequest = (refusal: PseudonymousMessage): PseudonymousMessage | undefined => {
+    const requestId = refusal.body?.requestMessage;
+    if (typeof requestId !== 'string' || requestId === '') return undefined;
+    return messages.find((message) => message.id === requestId);
+  };
+
+  // A typed catch-up has a plain-text body, so there is no button request to resend
+  const isTypedCatchUp = (request: PseudonymousMessage | undefined) =>
+    request !== undefined && request.body?.type !== 'unpack_request';
+
   const retryCatchUp = (refusal: PseudonymousMessage) => {
     if (waitingForResponse || !onCatchUp) return;
-    const failedRequest = messages.find((message) => message.id === refusal.body?.requestMessage);
-    // A typed catch-up has a plain-text body, so there is no button request to resend
+    const failedRequest = findFailedCatchUpRequest(refusal);
+    const askedAt = new Date(failedRequest?.createdAt ?? Number.NaN);
     if (failedRequest?.body?.type === 'unpack_request') onCatchUp(failedRequest.body as UnpackRequestBody);
+    // The server summarized the minute before the participant asked, so the retry covers that minute too
+    else if (isTypedCatchUp(failedRequest) && transcriptChunks && !Number.isNaN(askedAt.getTime()))
+      onCatchUp(buildCatchUpRequest(pickCatchUpChunks(transcriptChunks, askedAt)));
     else onCatchUp();
     // Try again disappears once the new request posts, which would drop focus to the page.
     setInputFocusRequest((count) => count + 1);
@@ -356,7 +372,8 @@ export const AssistantChatPanel: FC<AssistantChatPanelProps> = ({
       onCatchUp !== undefined &&
       !inactive &&
       msg.id !== undefined &&
-      msg.id === lastMessage?.id;
+      msg.id === lastMessage?.id &&
+      !(transcriptChunks === undefined && isTypedCatchUp(findFailedCatchUpRequest(msg)));
 
     // Early catch-up answers reused this type with mode lastMinute; only passage explanations get this card.
     if (messageType === 'unpack_explanation' && (msg.body as UnpackExplanation).mode === 'passage') {
