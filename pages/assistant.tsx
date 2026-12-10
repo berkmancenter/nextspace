@@ -876,10 +876,13 @@ export function EventAssistantRoom({
       {presentation && (
         <PresentationHeader eventName={eventName} onExit={exitPresentation} participantUrl={participantUrl} />
       )}
-      {/* On mobile we add bottom padding so the fixed nav bar doesn't cover content */}
+      {/* On mobile the bottom padding keeps the fixed nav bar off the content. Below lg the height subtracts
+          only the header (MUI's toolbar: 56px, 64px from 600px wide), or a gap opens above the nav bar. */}
       <div
         className={`flex flex-row overflow-hidden pb-[60px] lg:pb-0 ${
-          presentation ? 'h-[calc(100vh-72px)]' : 'h-[calc(100vh-96px)]'
+          presentation
+            ? 'h-[calc(100vh-72px)]'
+            : 'h-[calc(100vh-56px)] min-[600px]:h-[calc(100vh-64px)] lg:h-[calc(100vh-96px)]'
         }`}
       >
         {/* Error messages */}
