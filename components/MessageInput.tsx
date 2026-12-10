@@ -231,11 +231,11 @@ export const MessageInput: FC<MessageInputProps> = ({
   return (
     <div className="flex bg-white pl-2 pr-2 md:px-8 dark:bg-nx-base">
       <div className="w-full max-w-4xl">
-        <Box display="flex" alignItems="center" padding="8px">
+        <Box display="flex" alignItems="center" px="8px" py={{ xs: '4px', md: '8px' }}>
           <div className="flex flex-col w-full">
             {/* Header */}
             <div
-              className="border-[1px] border-b-0 border-nx-input-border rounded-t-lg p-2 dark:border-[1.5px] dark:border-b-0 font-bold text-sm flex justify-between items-center"
+              className="border-[1px] border-b-0 border-nx-input-border rounded-t-lg px-2 py-1 md:py-2 dark:border-[1.5px] dark:border-b-0 font-bold text-sm flex justify-between items-center"
               style={{
                 backgroundColor: 'var(--nx-composer-header-bg)',
               }}
@@ -319,7 +319,7 @@ export const MessageInput: FC<MessageInputProps> = ({
                 value={currentMessage}
                 onChange={handleChange as any}
                 onKeyDown={handleKeyDown as any}
-                className="w-full px-4 pt-3 pb-1 focus:outline-none text-base resize-none"
+                className="w-full px-4 pt-2 md:pt-3 pb-1 focus:outline-none text-base resize-none"
                 rows={1}
               />
               <div className="flex items-center justify-between px-2 pb-1">
