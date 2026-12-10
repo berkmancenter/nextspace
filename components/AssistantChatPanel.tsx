@@ -216,7 +216,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
 
   // Auto-scroll based on parent messages only (not threaded replies)
   // A full explanation is taller than the screen, so the bottom of the chat would open it at its last line.
-  const { messagesEndRef, messagesContainerRef } = useAutoScroll(parentMessages, (loaded) => {
+  const { messagesEndRef, messagesContainerRef, scrollToTopOf } = useAutoScroll(parentMessages, (loaded) => {
     const newest = loaded[loaded.length - 1];
     if (!newest?.id || !isPassageCard(newest)) return null;
     return document.getElementById(privateChatMessageElementId(newest.id));
@@ -233,10 +233,12 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
       return;
     }
     const element = document.getElementById(privateChatMessageElementId(focusMessageId));
-    element?.scrollIntoView({ block: 'start' });
-    element?.focus({ preventScroll: true });
+    if (element) {
+      scrollToTopOf(element);
+      element.focus({ preventScroll: true });
+    }
     onFocusMessageHandled?.();
-  }, [focusMessageId, focusMessageLoaded, onFocusMessageHandled]);
+  }, [focusMessageId, focusMessageLoaded, onFocusMessageHandled, scrollToTopOf]);
 
   const threadMap = new Map<string, PseudonymousMessage[]>();
   messages

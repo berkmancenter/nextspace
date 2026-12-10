@@ -2158,7 +2158,35 @@ describe('AssistantChatPanel', () => {
       expect(screen.queryByTestId('unpack-explanation-message')).not.toBeInTheDocument();
     });
 
+    // JSDOM has no layout, so each test places the card 300px below the top of the message list.
+    const listScrollTops: number[] = [];
+    const realGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    const realScrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
+    const fakeCardLayout = () => {
+      beforeEach(() => {
+        listScrollTops.length = 0;
+        Element.prototype.getBoundingClientRect = function (this: Element) {
+          const isCard = this.id.startsWith('private-chat-message-');
+          const top = isCard ? 400 : this.classList.contains('overflow-y-auto') ? 100 : 0;
+          return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) };
+        };
+        Object.defineProperty(Element.prototype, 'scrollTop', {
+          configurable: true,
+          get: () => 0,
+          set(this: Element, value: number) {
+            if (this.classList.contains('overflow-y-auto')) listScrollTops.push(value);
+          },
+        });
+      });
+      afterEach(() => {
+        Element.prototype.getBoundingClientRect = realGetBoundingClientRect;
+        Object.defineProperty(Element.prototype, 'scrollTop', realScrollTop);
+      });
+    };
+
     describe('opening Private Chat at a card', () => {
+      fakeCardLayout();
+
       it('scrolls to the card and moves focus to it, then says it is done', async () => {
         const onFocusMessageHandled = jest.fn();
         render(
@@ -2172,7 +2200,8 @@ describe('AssistantChatPanel', () => {
 
         const card = screen.getByTestId('unpack-explanation-message').parentElement!;
         await waitFor(() => expect(card).toHaveFocus());
-        expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+        expect(listScrollTops.at(-1)).toBe(300);
+        expect(card.scrollIntoView).not.toHaveBeenCalled();
         expect(onFocusMessageHandled).toHaveBeenCalled();
       });
 
@@ -2208,25 +2237,27 @@ describe('AssistantChatPanel', () => {
     });
 
     describe('when a new card arrives', () => {
-      it('scrolls to the top of the card instead of the bottom of the chat', async () => {
-        const { rerender, container } = render(<AssistantChatPanel {...baseProps} messages={[]} />);
-        const messagesContainer = container.querySelector('.overflow-y-auto')!;
-        Object.defineProperty(messagesContainer, 'scrollHeight', { configurable: true, value: 1000 });
-        const scrollTopSpy = jest.fn();
-        Object.defineProperty(messagesContainer, 'scrollTop', { configurable: true, set: scrollTopSpy, get: () => 0 });
+      fakeCardLayout();
+
+      it('scrolls the message list to the top of the card instead of the bottom of the chat', async () => {
+        const { rerender } = render(<AssistantChatPanel {...baseProps} messages={[]} />);
 
         rerender(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} />);
 
-        const card = screen.getByTestId('unpack-explanation-message').parentElement!;
-        await waitFor(() => expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start' }));
-        expect(scrollTopSpy).not.toHaveBeenCalledWith(1000);
+        await waitFor(() => expect(listScrollTops.at(-1)).toBe(300));
       });
 
       it('opens Private Chat at the top of the card when it is the newest message', async () => {
         render(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} />);
 
-        const card = screen.getByTestId('unpack-explanation-message').parentElement!;
-        await waitFor(() => expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start' }));
+        await waitFor(() => expect(listScrollTops.at(-1)).toBe(300));
+      });
+
+      it('scrolls only the message list, so a banner above it and the input below stay in place', async () => {
+        render(<AssistantChatPanel {...baseProps} messages={[unpackExplanation]} notice={<div>Sent</div>} />);
+
+        await waitFor(() => expect(listScrollTops.at(-1)).toBe(300));
+        expect(screen.getByTestId('unpack-explanation-message').parentElement!.scrollIntoView).not.toHaveBeenCalled();
       });
     });
 

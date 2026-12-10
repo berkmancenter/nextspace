@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
 
 /**
  * Custom hook to handle automatic scrolling to bottom of messages
@@ -23,13 +23,21 @@ export function useAutoScroll<T extends any[]>(
     }
   };
 
+  /** Lines up the top of a message with the top of the list. Unlike scrollIntoView, it never scrolls the
+   * page or a panel around the list, which would push a banner above it out of view and lift the input. */
+  const scrollToTopOf = useCallback((messageElement: HTMLElement) => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTop += messageElement.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  }, []);
+
   useEffect(() => {
     const currentLength = messages.length;
 
     // Only scroll if the length increased and the user is already at the bottom
     if (currentLength > prevLengthRef.current && currentLength > 0 && isAtBottomRef.current) {
       const newestMessageElement = getNewestMessageToShowFromTop?.(messages);
-      if (newestMessageElement) newestMessageElement.scrollIntoView({ block: 'start' });
+      if (newestMessageElement) scrollToTopOf(newestMessageElement);
       else scrollToBottom();
     }
 
@@ -59,5 +67,5 @@ export function useAutoScroll<T extends any[]>(
     return () => msgContainer.removeEventListener('scroll', handleScroll);
   }, []);
 
-  return { messagesEndRef, messagesContainerRef, scrollToBottom, isAtBottom };
+  return { messagesEndRef, messagesContainerRef, scrollToBottom, scrollToTopOf, isAtBottom };
 }
