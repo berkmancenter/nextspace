@@ -25,11 +25,14 @@ const joinedLength = (chunks: PseudonymousMessage[]) =>
  * chunk, even when that chunk is older than a minute. Drops the oldest until they fit the backend's
  * chunk and character limits.
  * @param transcriptChunks - The transcript chunks the page has loaded, in any order.
+ * @param askedAt - Leaves out chunks that ended after this time, the way the server picks chunks for
+ *   a typed catch-up. Omit it to pick from the newest chunk.
  * @returns The picked chunks, oldest first. Empty when there is no transcript.
  */
-export const pickCatchUpChunks = (transcriptChunks: PseudonymousMessage[]): PseudonymousMessage[] => {
+export const pickCatchUpChunks = (transcriptChunks: PseudonymousMessage[], askedAt?: Date): PseudonymousMessage[] => {
   const timedChunks = transcriptChunks
     .filter((chunk) => chunk.id && chunk.createdAt && !Number.isNaN(endTime(chunk)))
+    .filter((chunk) => !askedAt || endTime(chunk) <= askedAt.getTime())
     .sort((first, second) => endTime(first) - endTime(second));
   if (timedChunks.length === 0) return [];
 

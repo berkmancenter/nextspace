@@ -67,6 +67,17 @@ describe('pickCatchUpChunks', () => {
     expect(picked[49]).toBe('chunk-54');
   });
 
+  it('picks the minute before a given time, leaving out what was said after it', () => {
+    const chunks = [
+      makeChunk('too-old', at(10, 43, 30)),
+      makeChunk('before-asking', at(10, 44, 50)),
+      makeChunk('at-asking', at(10, 45, 0)),
+      makeChunk('after-asking', at(10, 45, 1)),
+    ];
+
+    expect(pickCatchUpChunks(chunks, at(10, 45, 0)).map((chunk) => chunk.id)).toEqual(['before-asking', 'at-asking']);
+  });
+
   it('picks nothing when there is no transcript yet', () => {
     expect(pickCatchUpChunks([])).toEqual([]);
   });
