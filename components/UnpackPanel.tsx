@@ -15,6 +15,8 @@ import { formatTimeRange } from '../utils/catchUp';
 import {
   formatSaidAt,
   isPassageTooLong,
+  othersAskedCount,
+  othersAskedLabel,
   passageChunkIds,
   passageKey,
   passageLimitNote,
@@ -39,6 +41,8 @@ interface UnpackPanelProps {
   onViewInPrivateChat?: (messageId: string) => void;
   /** Defaults to true. Read each time the panel opens a new passage. */
   focusOnOpen?: boolean;
+  /** Live counts of people who sent an ask about each chunk, by chunk ID, from the transcript feed. */
+  askCounts?: Record<string, number>;
 }
 
 /** The preview's share of the transcript's height, in percent. The smallest is its content's height once measured. */
@@ -196,6 +200,7 @@ const UnpackPanelContent: FC<
   onSent,
   onClose,
   onViewInPrivateChat,
+  askCounts = {},
 }) => {
   const botName = useBotName();
   const titleId = useId();
@@ -242,6 +247,8 @@ const UnpackPanelContent: FC<
   const sendErrorCopy = sendOutcome && !sendOutcome.ok ? unpackErrorCopy(sendOutcome.reason, botName) : null;
   const canSend =
     !!widened && sendState.phase !== 'sending' && (previewErrorCopy?.canSend ?? true) && (sendErrorCopy?.canSend ?? true);
+  const othersAsked =
+    preview.status === 'ready' && !alreadySent && !sent ? othersAskedCount(preview.askCounts, askCounts) : 0;
 
   // The Send button is gone once sent, so focus would fall to the page unless it moves to what replaced it.
   useEffect(() => {
@@ -292,9 +299,16 @@ const UnpackPanelContent: FC<
       >
         <div className={confirmed ? 'sr-only' : 'flex items-center justify-between gap-2'}>
           <div className="flex flex-col gap-0.5">
-            <h2 id={titleId} className="m-0 text-base font-bold">
-              {alreadySent ? 'You already unpacked this' : `Unpack this with ${botName}`}
-            </h2>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h2 id={titleId} className="m-0 text-base font-bold">
+                {alreadySent ? 'You already unpacked this' : `Unpack this with ${botName}`}
+              </h2>
+              {othersAsked > 0 && (
+                <p className="m-0 rounded-full bg-[#E0E7FF] px-2.5 py-[3px] text-xs font-semibold text-[#312E81]">
+                  {othersAskedLabel(othersAsked)}
+                </p>
+              )}
+            </div>
             {alreadySent ? (
               <p className="m-0 text-xs text-[#4B5563]">at {formatSaidAt(alreadySent.sentAt)}</p>
             ) : (

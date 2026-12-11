@@ -156,7 +156,7 @@ const ChunkText = ({
 
 export function Transcript(props: TranscriptProps) {
   const botName = useBotName();
-  const { chunks: messages, transcriptActive, listen } = props.transcript;
+  const { chunks: messages, transcriptActive, listen, askCounts } = props.transcript;
   const [isOpen, setIsOpen] = useState<boolean>(true);
   const [focusedMessageIds, setFocusedMessageIds] = useState<string[]>([]);
   const [isAtBottom, setIsAtBottom] = useState<boolean>(true);
@@ -1031,6 +1031,7 @@ export function Transcript(props: TranscriptProps) {
               onSent={handleUnpackSent}
               onClose={closeUnpack}
               onViewInPrivateChat={props.unpack?.onViewInPrivateChat}
+              askCounts={askCounts}
             />
           )}
         </>

@@ -2027,6 +2027,28 @@ describe('Transcript', () => {
       expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     });
 
+    it('raises how many others asked in the open preview when the server announces a new count', async () => {
+      (SendData as jest.Mock).mockImplementation((url: string) =>
+        url.endsWith('/preview')
+          ? Promise.resolve({
+              askId: 'ask-1',
+              explanation: { whatTheyreSaying: 'The speaker explains how caselaw grows.' },
+              askCounts: [{ chunkId: 'u2', count: 1, youAsked: false }],
+            })
+          : new Promise(() => {}),
+      );
+      const user = setupUser();
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+      expect(await screen.findByText('1 other asked')).toBeInTheDocument();
+
+      const countHandler = mockSocket.on.mock.calls.find((call) => call[0] === 'unpack:count')?.[1];
+      act(() => countHandler({ chunkId: 'u2', count: 2 }));
+
+      expect(screen.getByText('2 others asked')).toBeInTheDocument();
+    });
+
     it('lets a keyboard user Tab to a chunk, press Enter to unpack the whole chunk, and Escape to close', async () => {
       const user = setupUser();
       render(<Transcript {...baseProps} unpack={{}} />);

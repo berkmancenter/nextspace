@@ -665,6 +665,9 @@ export type UnpackPreview = components['schemas']['UnpackPreview'];
 export type UnpackPreviewExplanation = UnpackPreview['explanation'];
 export type UnpackErrorReason = NonNullable<components['schemas']['UnpackError']['reason']>;
 export type UnpackExplanation = components['schemas']['UnpackExplanation'];
+export type UnpackAskCount = components['schemas']['UnpackAskCount'];
+/** Websocket `unpack:count`: how many people have now sent an ask about one transcript chunk. */
+export type UnpackCountEvent = components['schemas']['UnpackCountEvent'];
 
 /** The text of one transcript chunk as shown on the page, which is also what the server's offsets point into. */
 export interface TranscriptChunkText {
@@ -694,7 +697,12 @@ export interface UnpackErrorCopy {
 export type UnpackPreviewState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; explanation: UnpackPreviewExplanation; sentToPrivateChat?: UnpackPreview['sentToPrivateChat'] }
+  | {
+      status: 'ready';
+      explanation: UnpackPreviewExplanation;
+      askCounts: UnpackAskCount[];
+      sentToPrivateChat?: UnpackPreview['sentToPrivateChat'];
+    }
   | { status: 'error'; reason?: UnpackErrorReason };
 
 /** pending means bot posts the card once the explanation is written. */
@@ -782,6 +790,8 @@ export interface TranscriptFeed {
   /** Turns true after the first successful load, so an empty list then means there is no transcript yet. */
   historyLoaded: boolean;
   transcriptActive: boolean;
+  /** The latest live count of people who sent an ask about each chunk, by chunk ID. Only chunks asked about since the page loaded. */
+  askCounts: Record<string, number>;
   /** Returns a function that removes the listener. */
   listen: (listener: (event: TranscriptFeedEvent) => void) => () => void;
 }

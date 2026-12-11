@@ -56,8 +56,8 @@ export function useUnpackPreview(conversationId: string, range: UnpackSelection 
         setState({ status: 'error', reason: response?.reason });
         return;
       }
-      const { explanation, sentToPrivateChat } = response as unknown as UnpackPreview;
-      setState({ status: 'ready', explanation, sentToPrivateChat });
+      const { explanation, askCounts, sentToPrivateChat } = response as unknown as UnpackPreview;
+      setState({ status: 'ready', explanation, askCounts, sentToPrivateChat });
     };
 
     const timer = attempt > 0 ? undefined : setTimeout(askForPreview, UNPACK_PREVIEW_DELAY_MS);
