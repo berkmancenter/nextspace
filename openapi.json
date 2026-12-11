@@ -5322,7 +5322,7 @@
     "/unpack/{conversationId}/send": {
       "post": {
         "summary": "Send a passage's explanation",
-        "description": "Posts the saved explanation of a passage to the chosen destination as an `unpack_explanation` card from the event assistant. Works before the preview has finished, or without one: the choice is stored and the card posts as soon as the explanation is written (`status: pending`). Sending the same passage again posts nothing new and returns the existing card's message ID. A locked event refuses the send with eventLocked. If the card can't be posted for another reason, the request fails and can be sent again. A send that has to start a new explanation counts toward the same per-minute limit as a preview. Only `privateChat` is accepted: Group Chat posts start from a Private Chat card, through the share call.\n",
+        "description": "Posts the saved explanation of a passage to the chosen destination as an `unpack_explanation` card from the event assistant. Works before the preview has finished, or without one: the choice is stored and the card posts as soon as the explanation is written (`status: pending`). Sending the same passage again posts nothing new and returns the existing card's message ID. A locked event refuses the send with eventLocked. If the card can't be posted for another reason, the request fails and can be sent again. A send that has to start a new explanation counts toward the same per-minute limit as a preview. Only `privateChat` is accepted: Group Chat posts start from a Private Chat card, through the share call. Once the card posts, everyone in the transcript channel's room gets an `unpack:count` websocket event (UnpackCountEvent) for each chunk the passage touches. When that brings a chunk to 3 people and no Group Chat post covers it yet, the assistant posts the whole chunk's explanation to Group Chat.\n",
         "tags": [
           "Unpack"
         ],
@@ -6836,7 +6836,7 @@
       },
       "UnpackExplanation": {
         "type": "object",
-        "description": "Message body (bodyType \"json\") the event assistant posts with an explanation of a passage a participant highlighted. It comes from the send endpoint (Private Chat) or the share endpoint (Group Chat). A Group Chat post never names the participant who shared it.",
+        "description": "Message body (bodyType \"json\") the event assistant posts with an explanation of a passage a participant highlighted. It comes from the send endpoint (Private Chat) or the share endpoint (Group Chat). A share posts under the sharing participant's pseudonym. Once 3 people have sent asks touching the same transcript chunk, the assistant posts that whole chunk's explanation to Group Chat itself (`fromAgent` true), naming nobody who asked; it carries `askCount`.",
         "required": [
           "type",
           "mode",
@@ -6920,7 +6920,12 @@
           },
           "footer": {
             "type": "string",
-            "description": "Group Chat posts only. Says where the post came from. A participant's share reads \"<pseudonym> shared this explanation from <bot name>.\" Show it as written; other kinds of post will use other text."
+            "description": "Group Chat posts only. Says where the post came from. A participant's share reads \"<pseudonym> shared this explanation from <bot name>.\" The assistant's own post reads \"Posted automatically because several people asked about this passage. Their names aren't shown.\" Show it as written."
+          },
+          "askCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The assistant's own Group Chat posts only: how many different people had sent an ask touching the chunk when it posted. It doesn't change afterwards."
           },
           "sharingDisabled": {
             "type": "boolean",
@@ -6960,7 +6965,7 @@
       },
       "CatchUpSummary": {
         "type": "object",
-        "description": "Message body (bodyType \"json\") the event assistant posts in the participant's direct channel to answer an UnpackRequestBody message.",
+        "description": "Message body (bodyType \"json\") the event assistant posts in the participant's direct channel to answer an UnpackRequestBody message. When the Unpacker is on, it also answers a plain-text direct-channel message that only asks about the last minute of the talk (for example \"what did I just miss\"); the server then picks the transcript chunks itself.",
         "required": [
           "type",
           "requestMessage",
@@ -6981,11 +6986,11 @@
           },
           "requestMessage": {
             "type": "string",
-            "description": "ID of the participant's request message."
+            "description": "ID of the participant's request message: an UnpackRequestBody message, or a plain-text message for a typed request."
           },
           "chunkIds": {
             "type": "array",
-            "description": "IDs of the transcript messages that were summarized, oldest first. When the request named more than 3,000 characters of transcript, only the newest chunks that fit are listed.",
+            "description": "IDs of the transcript messages that were summarized, oldest first. When the request named more than 3,000 characters of transcript, only the newest chunks that fit are listed. For a typed request, these are the chunks that ended within 60 seconds of the newest chunk.",
             "items": {
               "type": "string"
             }
@@ -7036,7 +7041,7 @@
       },
       "CatchUpRefused": {
         "type": "object",
-        "description": "Message body (bodyType \"json\") the event assistant posts in the participant's direct channel when it can't answer an UnpackRequestBody message.",
+        "description": "Message body (bodyType \"json\") the event assistant posts in the participant's direct channel when it can't answer an UnpackRequestBody message or a typed request about the last minute.",
         "required": [
           "type",
           "requestMessage",
@@ -7134,7 +7139,8 @@
         "type": "object",
         "required": [
           "askId",
-          "explanation"
+          "explanation",
+          "askCounts"
         ],
         "properties": {
           "askId": {
@@ -7231,6 +7237,52 @@
                 "description": "When the card was posted."
               }
             }
+          },
+          "askCounts": {
+            "type": "array",
+            "description": "One entry per transcript chunk of the passage, in transcript order.",
+            "items": {
+              "$ref": "#/components/schemas/UnpackAskCount"
+            }
+          }
+        }
+      },
+      "UnpackAskCount": {
+        "type": "object",
+        "description": "How many different people sent an ask touching one transcript chunk, to any destination. Previews nobody sent and Catch me up asks don't count. Never says who asked.",
+        "required": [
+          "chunkId",
+          "count",
+          "youAsked"
+        ],
+        "properties": {
+          "chunkId": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "youAsked": {
+            "type": "boolean",
+            "description": "Whether the participant making this request is one of the people counted."
+          }
+        }
+      },
+      "UnpackCountEvent": {
+        "type": "object",
+        "description": "Payload of the `unpack:count` websocket event, sent to everyone in the transcript channel's room each time an ask's card is posted, once per chunk the ask touches. It carries the chunk's new count, never who asked. To show how many others asked, subtract one when the preview's askCounts said `youAsked`, or after this client's own send.",
+        "required": [
+          "chunkId",
+          "count"
+        ],
+        "properties": {
+          "chunkId": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       },
