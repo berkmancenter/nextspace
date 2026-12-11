@@ -218,7 +218,7 @@ html[data-presenter-theme='dark'] {
   --nx-composer-chip-hover-fg: var(--nx-chip-btn-hover-fg);
   --nx-composer-chip-hover-bg: var(--nx-chip-btn-hover-bg);
   --nx-composer-send-bg: var(--nx-send-bg);
-  --nx-composer-send-hover-bg: var(--nx-send-bg);
+  --nx-composer-send-hover-bg: var(--nx-button-contained-hover-bg);
   --nx-chip-btn-fg: var(--nx-text-primary);
   --nx-chip-btn-bg: var(--nx-surface-active);
   --nx-chip-btn-border: 1.5px solid var(--nx-border-interactive);
