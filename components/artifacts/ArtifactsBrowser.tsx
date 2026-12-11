@@ -1,18 +1,23 @@
 import { useEffect, useRef } from 'react';
-import { Alert, Box, CircularProgress, Divider, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Divider, Typography, useMediaQuery } from '@mui/material';
 import type { Socket } from 'socket.io-client';
 import { ArtifactList } from './ArtifactList';
 import { ArtifactPasscodePrompt } from './ArtifactPasscodePrompt';
 import { ArtifactShareLink } from './ArtifactShareLink';
 import { ArtifactView } from './ArtifactView';
+import { FIT_QUERY } from './ConceptGraphView';
 import { GenerateGraphButton } from './GenerateGraphButton';
 import { useArtifacts } from '../../hooks/useArtifacts';
 import { trackArtifactEvent } from '../../utils/artifactAnalytics';
 import type { SeriesNav } from '../../utils/seriesEvents';
 import { Artifact, ArtifactContainer, AuthType } from '../../types.internal';
 
-/** The page's own header (the navigation bar) and footer, which the graph's one-screen layout sits between. */
-const PAGE_CHROME_PX = 64 + 72;
+/** The page's own header (the navigation bar) and footer, which the graph's one-screen layout sits between.
+ * The header's real height is ~88, not 56/64 - its Toolbar is h-14, but the "NextSpace" wordmark
+ * inside it has py-7 (56px of padding alone), which pushes the Toolbar's actual rendered height
+ * past its own nominal class. Underestimating this pushed the canvas a couple dozen pixels too
+ * tall, overlapping the footer at reduced viewport heights. */
+const PAGE_CHROME_PX = 88 + 72;
 
 /**
  * Props for ArtifactsBrowser.
@@ -67,6 +72,12 @@ export const ArtifactsBrowser = ({
     artifactPasscode,
     socket,
   });
+
+  // Same query ConceptGraphView uses to decide whether its content fills a fixed height or
+  // flows naturally and scrolls - this box's own height clamp has to agree, or a window that's
+  // wide enough to clamp but too short to fit lets the un-clamped content visually overflow
+  // past this box and into the footer below it.
+  const fit = useMediaQuery(FIT_QUERY, { noSsr: true });
 
   /* A passcode typed into the prompt is judged by the read it triggers: refused again means failure. Only the
      outcome is tracked, never the passcode. `sawLoading` waits for that read to actually start, so the stale
@@ -132,13 +143,18 @@ export const ArtifactsBrowser = ({
         mx: 'auto',
         px: { xs: 2, sm: 3 },
         py: { xs: 2, sm: 4 },
-        ...(isGraph && {
-          boxSizing: 'border-box',
-          height: { md: `calc(100dvh - ${PAGE_CHROME_PX}px)` },
-          display: { md: 'flex' },
-          flexDirection: 'column',
-          py: { xs: 2, md: 1.5 },
-        }),
+        ...(isGraph &&
+          fit && {
+            boxSizing: 'border-box',
+            height: `calc(100dvh - ${PAGE_CHROME_PX}px)`,
+            // Defensive: if this clamp and ConceptGraphView's own fit decision ever disagree
+            // again, content scrolls within this box instead of visually bleeding into the
+            // footer below it.
+            overflow: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            py: 1.5,
+          }),
       }}
     >
       {error && (

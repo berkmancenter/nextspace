@@ -44,8 +44,12 @@ interface ConceptGraphViewProps {
 /** Below this width the sky's labels get too small to read, so the list is the default. */
 const NARROW_QUERY = '(max-width:599px)';
 /* Wide and tall enough for the one-screen layout: the sky beside a reading column, the whole thing exactly as
-   tall as the window. Anything smaller gets the stacked layout, which scrolls like any page. */
-const FIT_QUERY = '(min-width:1000px) and (min-height:680px)';
+   tall as the window. Anything smaller gets the stacked layout, which scrolls like any page.
+   Exported so ArtifactsBrowser's own height clamp can key off the exact same condition - it used
+   to use its own, differently-thresholded breakpoint, and the mismatch let the stacked layout's
+   un-clamped content visually overflow past a box that was height-clamped anyway, bleeding into
+   the page footer below it. */
+export const FIT_QUERY = '(min-width:1000px) and (min-height:680px)';
 /** The sky's own proportions, padding included, so a box with this aspect ratio holds the canvas exactly. */
 const SKY_ASPECT = `${skyGeometry.viewBox.width} / ${skyGeometry.viewBox.height + 2 * VIEW_PAD}`;
 /** What a click may land on without clearing the selection: things to act on, the reading panel, and dialogs. */

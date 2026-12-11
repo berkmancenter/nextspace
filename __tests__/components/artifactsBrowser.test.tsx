@@ -107,6 +107,64 @@ describe('a series versus one event', () => {
   });
 });
 
+describe("the graph's one-screen layout", () => {
+  // Mirrors ConceptGraphView's own useMediaQuery(FIT_QUERY) read - this box's height clamp has
+  // to agree with that (see ArtifactsBrowser.tsx), so every query is answered the same way.
+  function mockFitQuery(matches: boolean) {
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  // sx compiles to a generated class, not inline style, so the only way to see what it actually
+  // resolved to is the stylesheet rule jsdom's CSSOM recorded for that class.
+  // Concatenates every rule mentioning the class, not just the first match - a breakpoint-keyed
+  // sx value (e.g. `{ md: ... }`) compiles to its own separate `@media` rule object rather than
+  // folding into the base one, so checking only the first match would miss it.
+  function cssRulesFor(element: HTMLElement): string {
+    const generatedClass = element.className.split(' ').find((c) => c.startsWith('css-'));
+    const matches: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      for (const rule of Array.from(sheet.cssRules)) {
+        if (rule.cssText.includes(`.${generatedClass} `)) matches.push(rule.cssText);
+      }
+    }
+    return matches.join('\n');
+  }
+
+  it('clamps the graph to one screen, below the header and footer, when the window fits it', () => {
+    mockFitQuery(true);
+    const { container } = render(<ArtifactsBrowser {...props} container={{ conversationId: 'conv-1' }} />);
+
+    const rules = cssRulesFor(container.firstChild as HTMLElement);
+    expect(rules).toContain('height: calc(100dvh');
+    expect(rules).toContain('overflow: auto');
+  });
+
+  // The bug this guards against: the box used to clamp height off a different, narrower
+  // condition (a width-only breakpoint) than ConceptGraphView's own fit decision, so a window
+  // wide enough to clamp but too short to fit let the un-clamped graph visually overflow past
+  // this box and into the page footer below it.
+  it('does not clamp the height when the window is too short to fit the one-screen layout', () => {
+    mockFitQuery(false);
+    const { container } = render(<ArtifactsBrowser {...props} container={{ conversationId: 'conv-1' }} />);
+
+    const rules = cssRulesFor(container.firstChild as HTMLElement);
+    expect(rules).not.toContain('height: calc(100dvh');
+    expect(rules).not.toContain('overflow: auto');
+  });
+});
+
 describe('the organizer action', () => {
   it('is offered to an admin', () => {
     render(<ArtifactsBrowser {...props} authType="admin" container={{ conversationId: 'conv-1' }} />);
