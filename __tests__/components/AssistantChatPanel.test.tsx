@@ -2531,6 +2531,83 @@ describe('AssistantChatPanel', () => {
       expect(onCatchUp).toHaveBeenCalledWith();
     });
 
+    describe('when the failed request was typed rather than sent by the button', () => {
+      const typedRequest = makeMessage({
+        id: 'request-1',
+        pseudonym: 'test-user',
+        pseudonymId: 'tu-1',
+        fromAgent: false,
+        bodyType: 'text',
+        createdAt: localTime(10, 45, 5),
+        body: 'what did I just miss?',
+      });
+
+      it('catches up on the minute before the participant asked, not the minute before Try again', async () => {
+        const onCatchUp = jest.fn();
+        const saidAfterAsking = makeMessage({ id: 'chunk-3', body: 'Later remarks.', createdAt: localTime(10, 46, 30) });
+        render(
+          <AssistantChatPanel
+            {...baseProps}
+            onCatchUp={onCatchUp}
+            transcriptChunks={[...transcriptChunks, saidAfterAsking]}
+            messages={[typedRequest, makeRefusal('r-1', 'unpackFailed')]}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+        expect(onCatchUp).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'unpack_request', mode: 'lastMinute', chunkIds: ['chunk-2'] }),
+        );
+      });
+
+      it('asks for a fresh catch-up when the typed request has no time', async () => {
+        const onCatchUp = jest.fn();
+        render(
+          <AssistantChatPanel
+            {...baseProps}
+            onCatchUp={onCatchUp}
+            transcriptChunks={transcriptChunks}
+            messages={[makeMessage({ ...typedRequest, createdAt: undefined }), makeRefusal('r-1', 'unpackFailed')]}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+        expect(onCatchUp).toHaveBeenCalledWith();
+      });
+
+      it('does not offer to try again when the page has no transcript to pick passages from', () => {
+        render(
+          <AssistantChatPanel
+            {...baseProps}
+            onCatchUp={jest.fn()}
+            messages={[typedRequest, makeRefusal('r-1', 'unpackFailed')]}
+          />,
+        );
+
+        expect(screen.getByTestId('assistant-message')).toHaveTextContent('Refused because unpackFailed.');
+        expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+      });
+    });
+
+    it('asks for a fresh catch-up when the refusal does not say which request it answers', async () => {
+      const onCatchUp = jest.fn();
+      const requestWithoutId = makeMessage({ ...catchUpRequest, id: undefined });
+      const refusal = makeRefusal('r-1', 'unpackFailed');
+      const refusalWithoutRequest = makeMessage({
+        ...refusal,
+        body: { type: 'catch_up_refused', reason: 'unpackFailed', text: 'Refused because unpackFailed.' },
+      });
+      render(
+        <AssistantChatPanel {...baseProps} onCatchUp={onCatchUp} messages={[requestWithoutId, refusalWithoutRequest]} />,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(onCatchUp).toHaveBeenCalledWith();
+    });
+
     it('moves focus to the message box after Try again, so keyboard users keep their place', async () => {
       render(<AssistantChatPanel {...baseProps} onCatchUp={jest.fn()} messages={[makeRefusal('r-1', 'unpackFailed')]} />);
 
