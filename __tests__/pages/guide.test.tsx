@@ -267,12 +267,12 @@ describe('GuidePage', () => {
       await waitFor(() => expect(screen.getByText('Unpacker')).toBeInTheDocument());
     });
 
-    it('leaves the Unpacker out, with no grayed-out caveat, when the event has it off', async () => {
+    it('lists the Unpacker grayed out, with the caveat, when the event has it off', async () => {
       resolveWith({ ...GUIDE_RESPONSE, features: [...GUIDE_RESPONSE.features, unpacker(false)] });
       render(<GuidePage />);
-      await waitFor(() => expect(screen.getByRole('region', { name: 'Private Chat' })).toBeInTheDocument());
-      expect(screen.queryByText('Unpacker')).not.toBeInTheDocument();
-      expect(screen.queryByText(/feature availability varies by event/i)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText('Unpacker')).toBeInTheDocument());
+      expect(screen.getByText('Unpacker').closest('[aria-disabled]')).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByText(/feature availability varies by event/i)).toBeInTheDocument();
     });
   });
 
