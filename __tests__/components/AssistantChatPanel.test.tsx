@@ -83,8 +83,14 @@ jest.mock('../../components/MessageFeedback', () => ({
 
 // Mock MessageInput component
 jest.mock('../../components/MessageInput', () => ({
-  MessageInput: ({ onSendMessage, waitingForResponse, focusOnMount, focusRequest }: any) => (
-    <div data-testid="message-input" data-focus-on-mount={!!focusOnMount} data-focus-request={focusRequest ?? 0}>
+  MessageInput: ({ onSendMessage, waitingForResponse, focusOnMount, focusRequest, label, placeholder }: any) => (
+    <div
+      data-testid="message-input"
+      data-focus-on-mount={!!focusOnMount}
+      data-focus-request={focusRequest ?? 0}
+      data-label={label}
+      data-placeholder={placeholder}
+    >
       <input
         data-testid="message-input-field"
         placeholder="Write a Comment"
@@ -99,6 +105,20 @@ jest.mock('../../components/MessageInput', () => ({
     </div>
   ),
 }));
+
+// jsdom has no matchMedia, so these tests say whether the screen is phone-sized.
+const setPhoneWidth = (isPhone: boolean) => {
+  window.matchMedia = jest.fn((query: string) => ({
+    matches: isPhone && query.includes('max-width'),
+    media: query,
+    onchange: null,
+    addListener: jest.fn(),
+    removeListener: jest.fn(),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+    dispatchEvent: jest.fn(),
+  })) as unknown as typeof window.matchMedia;
+};
 
 describe('AssistantChatPanel', () => {
   const mockOnSendMessage = jest.fn();
@@ -132,6 +152,28 @@ describe('AssistantChatPanel', () => {
 
     expect(screen.getByTestId('message-input')).toBeInTheDocument();
     expect(screen.queryByTestId('assistant-message')).not.toBeInTheDocument();
+  });
+
+  describe('message box copy', () => {
+    afterEach(() => {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+
+    it('names the box after the bot', () => {
+      setPhoneWidth(false);
+      render(<AssistantChatPanel {...baseProps} botName="Ada" />);
+
+      const box = screen.getByTestId('message-input');
+      expect(box).toHaveAttribute('data-label', 'Message Ada');
+      expect(box).toHaveAttribute('data-placeholder', 'Enter your message here');
+    });
+
+    it('uses the bot name as the placeholder on a phone', () => {
+      setPhoneWidth(true);
+      render(<AssistantChatPanel {...baseProps} botName="Ada" />);
+
+      expect(screen.getByTestId('message-input')).toHaveAttribute('data-placeholder', 'Message Ada');
+    });
   });
 
   it('asks the message box to take focus when the panel opens for a keyboard user', () => {

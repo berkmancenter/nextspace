@@ -16,7 +16,7 @@ import { createMentionsEnhancer } from './enhancers/mentionsEnhancer';
 import { getTimestampVisibility, normalizeAssistantPseudonym, parseMessageBody } from '../utils/Helpers';
 import { PollMessage, PollMessageBody } from './messages/PollMessage';
 import { GroupChatUnpackCard, groupChatMessageElementId } from './messages/GroupChatUnpackCard';
-import { IconButton, Tooltip } from '@mui/material';
+import { IconButton, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import ArrowCircleDownIcon from '@mui/icons-material/ArrowCircleDown';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
@@ -206,6 +206,8 @@ export const GroupChatPanel = memo(function GroupChatPanel({
   // start. The enhancer's getItems() will simply return an empty list until
   // contributors are known (i.e. until messages have loaded).
   const enhancers = useMemo(() => [createMentionsEnhancer(contributors)], [contributors]);
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
 
   // Organize messages into threads
   const { parentMessages, threadMap } = useMemo(() => {
@@ -575,6 +577,8 @@ export const GroupChatPanel = memo(function GroupChatPanel({
             {!inputHidden && (
               <MessageInput
                 pseudonym={pseudonym}
+                label="Message the group"
+                placeholder={isPhone ? 'Message all' : `Message everyone, or @${botName} to ask out loud`}
                 pseudonymFunFact={pseudonymFunFact}
                 enhancers={enhancers}
                 onSendMessage={onSendMessage}

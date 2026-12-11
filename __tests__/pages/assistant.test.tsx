@@ -690,7 +690,7 @@ describe('EventAssistantRoom', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('Enter your message here')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Message the group' })).toBeInTheDocument();
       });
 
       const user = userEvent.setup();
@@ -860,7 +860,7 @@ describe('EventAssistantRoom', () => {
 
       // Chat tab is the default — find the input and type a plain message
       const user = userEvent.setup();
-      const input = screen.getByPlaceholderText('Enter your message here');
+      const input = screen.getByRole('textbox', { name: 'Message the group' });
       await user.type(input, 'hello everyone{Enter}');
 
       await waitFor(() => {
@@ -877,7 +877,7 @@ describe('EventAssistantRoom', () => {
       await chatSetup();
 
       const user = userEvent.setup();
-      const input = screen.getByPlaceholderText('Enter your message here');
+      const input = screen.getByRole('textbox', { name: 'Message the group' });
       await user.type(input, '@berkie question{Enter}');
 
       await waitFor(() => {
@@ -1752,7 +1752,7 @@ describe('EventAssistantRoom', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('Enter your message here')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Message the group' })).toBeInTheDocument();
       });
 
       // Simulate the component calling sendMessage with prompt response parameters
@@ -3664,7 +3664,7 @@ describe('EventAssistantRoom', () => {
       await renderPresentation();
 
       expect(await screen.findByRole('button', { name: /write a message/i })).toBeInTheDocument();
-      expect(screen.queryByPlaceholderText('Enter your message here')).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Message the group' })).not.toBeInTheDocument();
     });
 
     it('asks before exiting, and stays put on "Keep presenting"', async () => {
@@ -3684,10 +3684,10 @@ describe('EventAssistantRoom', () => {
       await renderPresentation();
 
       await userEvent.click(await screen.findByRole('button', { name: /write a message/i }));
-      expect(screen.getByPlaceholderText('Enter your message here')).toHaveFocus();
+      expect(screen.getByRole('textbox', { name: 'Message the group' })).toHaveFocus();
 
       await userEvent.click(screen.getByRole('button', { name: 'Hide composer' }));
-      expect(screen.queryByPlaceholderText('Enter your message here')).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Message the group' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /write a message/i })).toHaveFocus();
     });
 
@@ -3696,7 +3696,7 @@ describe('EventAssistantRoom', () => {
         render(<EventAssistantRoom authType={'guest'} />);
       });
 
-      expect(await screen.findByPlaceholderText('Enter your message here')).not.toHaveFocus();
+      expect(await screen.findByRole('textbox', { name: 'Message the group' })).not.toHaveFocus();
     });
 
     it('keeps the exit reachable before the event starts, showing the notice in the page instead of a dialog', async () => {

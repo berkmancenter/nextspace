@@ -595,6 +595,8 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
               {!inputHidden && (
                 <MessageInput
                   pseudonym={pseudonym}
+                  label={`Message ${botName}`}
+                  placeholder={isMobile ? `Message ${botName}` : 'Enter your message here'}
                   enhancers={enhancers}
                   onSendMessage={onSendMessage}
                   waitingForResponse={waitingForResponse}

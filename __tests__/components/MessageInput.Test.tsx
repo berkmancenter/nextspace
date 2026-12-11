@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import { MessageInput } from '../../components/MessageInput';
 import { SlashCommand, createSlashCommandEnhancer } from '../../components/enhancers/slashCommandEnhancer';
 
@@ -27,6 +28,7 @@ describe('MessageInput Component', () => {
 
   const defaultProps = {
     pseudonym: 'TestUser',
+    label: 'Message Berkie',
     enhancers: [createSlashCommandEnhancer(mockSlashCommands)],
     onSendMessage: mockOnSendMessage,
     waitingForResponse: false,
@@ -111,13 +113,50 @@ describe('MessageInput Component', () => {
       );
 
       expect(screen.getByText('Asking about: Precedent')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Enter your message here')).toHaveAccessibleDescription('Asking about: Precedent');
+      expect(screen.getByPlaceholderText('Enter your message here')).toHaveAccessibleDescription(
+        'Writing as TestUser Asking about: Precedent',
+      );
     });
 
-    it('gives the message box no description outside a mode', () => {
+    it('names the message box after the chat and describes it with the pseudonym', () => {
+      render(<MessageInput {...defaultProps} label="Message the group" />);
+
+      const input = screen.getByRole('textbox', { name: 'Message the group' });
+      expect(input).toHaveAccessibleDescription('Writing as TestUser');
+      expect(screen.getByText('Message the group').tagName).toBe('LABEL');
+    });
+
+    it('shows the placeholder it is given', () => {
+      render(<MessageInput {...defaultProps} placeholder="Message all" />);
+
+      expect(screen.getByRole('textbox', { name: 'Message Berkie' })).toHaveAttribute('placeholder', 'Message all');
+    });
+
+    it('keeps the send button inside the rounded box, beside the text field', () => {
       render(<MessageInput {...defaultProps} />);
 
-      expect(screen.getByPlaceholderText('Enter your message here')).not.toHaveAttribute('aria-describedby');
+      const pill = screen.getByRole('textbox').parentElement;
+      expect(pill).toContainElement(screen.getByLabelText('send message'));
+      expect(pill).toHaveClass('rounded-full');
+    });
+
+    it('has no accessibility violations', async () => {
+      const { container } = render(<MessageInput {...defaultProps} />);
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('has no accessibility violations in a mode on the presentation screen', async () => {
+      const { container } = render(
+        <MessageInput
+          {...defaultProps}
+          controlledMode={{ prefix: '/poll', icon: null, label: 'Poll' }}
+          onHide={jest.fn()}
+          shownOnScreen
+        />,
+      );
+
+      expect(await axe(container)).toHaveNoViolations();
     });
 
     it('has no Hide button outside the presentation view', () => {

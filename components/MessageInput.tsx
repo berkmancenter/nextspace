@@ -1,14 +1,38 @@
 import { FC, useState, useRef, KeyboardEvent, ChangeEvent, useEffect, useCallback, useId } from 'react';
-import { Box, IconButton, InputAdornment, TextField, Popover, Typography } from '@mui/material';
+import { IconButton, Popover, Typography } from '@mui/material';
 import { Send, Close, InfoOutlined, KeyboardArrowDown } from '@mui/icons-material';
 import { ControlledInputConfig } from '../types.internal';
 import { ActiveEnhancerState, InputEnhancer } from '../types/inputEnhancer';
 import { GenericEnhancerMenu } from './GenericEnhancerMenu';
-import { chipButtonSx, sendIconSx } from './inputButtonStyles';
+
+const composerChipSx = {
+  width: { xs: 38, sm: 36 },
+  height: { xs: 38, sm: 36 },
+  flexShrink: 0,
+  fontSize: 17,
+  fontWeight: 600,
+  color: 'var(--nx-composer-chip-fg)',
+  backgroundColor: 'var(--nx-composer-chip-bg)',
+  border: 'var(--nx-chip-btn-border)',
+  '&:hover': { color: 'var(--nx-composer-chip-hover-fg)', backgroundColor: 'var(--nx-composer-chip-hover-bg)' },
+};
+
+const composerSendSx = {
+  width: { xs: 38, sm: 36 },
+  height: { xs: 38, sm: 36 },
+  flexShrink: 0,
+  color: 'var(--nx-send-fg)',
+  backgroundColor: 'var(--nx-composer-send-bg)',
+  '&:hover': { backgroundColor: 'var(--nx-composer-send-hover-bg)' },
+  '&.Mui-disabled': { color: 'var(--nx-send-fg)', backgroundColor: 'var(--nx-composer-send-bg)', opacity: 0.5 },
+};
 
 interface MessageInputProps {
   /** The pseudonym of the user */
   pseudonym: string | null;
+  /** The message box's accessible name, such as "Message the group". */
+  label: string;
+  placeholder?: string;
   pseudonymFunFact?: string;
   /** List of input enhancers */
   enhancers: InputEnhancer<any>[];
@@ -38,6 +62,8 @@ interface MessageInputProps {
 
 export const MessageInput: FC<MessageInputProps> = ({
   pseudonym,
+  label,
+  placeholder = 'Enter your message here',
   pseudonymFunFact,
   enhancers,
   waitingForResponse,
@@ -61,6 +87,8 @@ export const MessageInput: FC<MessageInputProps> = ({
   const [pseudonymInfoAnchor, setPseudonymInfoAnchor] = useState<HTMLButtonElement | null>(null);
 
   const messageInputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const pseudonymLineId = useId();
   const modeLabelId = useId();
   const enterUsedForCommandRef = useRef(false);
 
@@ -228,154 +256,143 @@ export const MessageInput: FC<MessageInputProps> = ({
 
   if (!pseudonym) return null;
 
+  const describedBy = controlledMode ? `${pseudonymLineId} ${modeLabelId}` : pseudonymLineId;
+
   return (
-    <div className="flex bg-white pl-2 pr-2 md:px-8 dark:bg-nx-base">
-      <div className="w-full max-w-4xl">
-        <Box display="flex" alignItems="center" px="8px" py={{ xs: '4px', md: '8px' }}>
-          <div className="flex flex-col w-full">
-            {/* Header */}
-            <div
-              className="border-[1px] border-b-0 border-nx-input-border rounded-t-lg px-2 py-1 md:py-2 dark:border-[1.5px] dark:border-b-0 font-bold text-sm flex justify-between items-center"
-              style={{
-                backgroundColor: 'var(--nx-composer-header-bg)',
-              }}
+    <div className="border-t border-gray-200 bg-white px-3.5 pt-2.5 pb-3 sm:px-8 sm:pt-3 sm:pb-4 dark:border-nx-border-subtle dark:bg-nx-base">
+      <div className="flex w-full max-w-4xl flex-col gap-1.5 sm:gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.04em] text-gray-600 sm:text-xs dark:text-nx-text-secondary">
+            <span id={pseudonymLineId}>
+              Writing as {pseudonym}
+              {shownOnScreen && ' · shown on screen'}
+            </span>
+            <IconButton
+              size="small"
+              onClick={(e) => setPseudonymInfoAnchor(e.currentTarget)}
+              sx={{ padding: '2px', color: 'inherit' }}
+              aria-label="Pseudonym info"
             >
-              <span className="uppercase flex items-center gap-1">
-                Writing as {pseudonym}
-                {shownOnScreen && ' · shown on screen'}
-                <IconButton
-                  size="small"
-                  onClick={(e) => setPseudonymInfoAnchor(e.currentTarget)}
-                  sx={{ padding: '2px', verticalAlign: 'middle' }}
-                  aria-label="Pseudonym info"
-                >
-                  <InfoOutlined sx={{ fontSize: 16 }} />
-                </IconButton>
-                {controlledMode && (
-                  <span className="normal-case">
-                    {' • '}
-                    {controlledMode.icon} <span id={modeLabelId}>{controlledMode.label}</span>
-                  </span>
-                )}
+              <InfoOutlined sx={{ fontSize: 16 }} />
+            </IconButton>
+            {controlledMode && (
+              <span className="normal-case">
+                {' • '}
+                {controlledMode.icon} <span id={modeLabelId}>{controlledMode.label}</span>
               </span>
-              <Popover
-                open={Boolean(pseudonymInfoAnchor)}
-                anchorEl={pseudonymInfoAnchor}
-                onClose={() => setPseudonymInfoAnchor(null)}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-                slotProps={{ paper: { sx: { maxWidth: 300, p: 2 } } }}
+            )}
+          </span>
+          <Popover
+            open={Boolean(pseudonymInfoAnchor)}
+            anchorEl={pseudonymInfoAnchor}
+            onClose={() => setPseudonymInfoAnchor(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+            slotProps={{ paper: { sx: { maxWidth: 300, p: 2 } } }}
+          >
+            <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+              Who are you today?
+            </Typography>
+            <Typography variant="body2" color="text.secondary" gutterBottom>
+              To protect your privacy, your identity is hidden behind this pseudonym. Not even the AI knows your real name.
+            </Typography>
+            {pseudonymFunFact && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mt: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}
               >
-                <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-                  Who are you today?
-                </Typography>
-                <Typography variant="body2" color="text.secondary" gutterBottom>
-                  To protect your privacy, your identity is hidden behind this pseudonym. Not even the AI knows your real
-                  name.
-                </Typography>
-                {pseudonymFunFact && (
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ display: 'block', mt: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}
-                  >
-                    <strong>Fun fact:</strong> {pseudonymFunFact}
-                  </Typography>
-                )}
-              </Popover>
-              <div className="flex items-center gap-1">
-                {controlledMode && (
-                  <IconButton
-                    size="small"
-                    onClick={onExitControlledMode}
-                    aria-label={`Exit ${controlledMode.label}`}
-                    sx={{ padding: '4px' }}
-                  >
-                    <Close fontSize="small" />
-                  </IconButton>
-                )}
-                {onHide && (
-                  <button
-                    type="button"
-                    onClick={onHide}
-                    aria-expanded="true"
-                    aria-label="Hide composer"
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] font-semibold text-gray-800 hover:bg-white/60 dark:hover:bg-nx-active"
-                  >
-                    Hide
-                    <KeyboardArrowDown fontSize="small" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Input field with buttons at bottom */}
-            <div className="nx-composer border-[1px] border-nx-input-border border-t-0 rounded-b-lg bg-white transition-all focus-within:border-nx-input-focus focus-within:shadow-md dark:border-[1.5px] dark:border-t-0 dark:bg-nx-raised">
-              <textarea
-                id="message-input"
-                ref={messageInputRef as any}
-                placeholder="Enter your message here"
-                aria-describedby={controlledMode ? modeLabelId : undefined}
-                value={currentMessage}
-                onChange={handleChange as any}
-                onKeyDown={handleKeyDown as any}
-                className="w-full px-4 pt-2 md:pt-3 pb-1 focus:outline-none text-base resize-none"
-                rows={1}
-              />
-              <div className="flex items-center justify-between px-2 pb-1">
-                {/* Enhancer buttons at bottom left */}
-                <div className="flex gap-1">
-                  {enhancers.map((enhancer) => {
-                    const isActive = activeEnhancer?.enhancer.id === enhancer.id;
-                    return (
-                      <IconButton
-                        key={enhancer.id}
-                        onClick={() => {
-                          const cursor = messageInputRef.current?.selectionStart ?? currentMessage.length;
-                          const result = enhancer.button.onClick(currentMessage, cursor);
-                          setCurrentMessage(result.value);
-                          setTimeout(() => {
-                            messageInputRef.current?.focus();
-                            messageInputRef.current?.setSelectionRange(result.cursorPos, result.cursorPos);
-                            // Re-trigger detection after cursor is positioned
-                            handleMessageChange(result.value);
-                          }, 0);
-                        }}
-                        size="small"
-                        title={enhancer.button.getTitle(isActive)}
-                        sx={chipButtonSx}
-                      >
-                        {enhancer.button.icon}
-                      </IconButton>
-                    );
-                  })}
-                </div>
-                {/* Send button at bottom right */}
-                <IconButton
-                  onClick={handleSend}
-                  aria-label="send message"
-                  disabled={!currentMessage || (disableWhileWaiting && waitingForResponse)}
-                  sx={{ padding: 0 }}
-                >
-                  <Send sx={{ ...sendIconSx, opacity: !currentMessage ? 0.5 : 1 }} />
-                </IconButton>
-              </div>
-            </div>
-
-            {/* Single generic popup menu */}
-            {activeEnhancer && (
-              <GenericEnhancerMenu
-                items={activeEnhancer.items}
-                selectedIndex={activeEnhancer.selectedIndex}
-                onSelect={handleEnhancerSelect}
-                renderItem={activeEnhancer.enhancer.renderItem}
-                getItemKey={(_item, index) => `${activeEnhancer.enhancer.id}-${index}`}
-                anchorEl={messageInputRef.current}
-                open={true}
-              />
+                <strong>Fun fact:</strong> {pseudonymFunFact}
+              </Typography>
+            )}
+          </Popover>
+          <div className="flex items-center gap-1">
+            {controlledMode && (
+              <IconButton
+                size="small"
+                onClick={onExitControlledMode}
+                aria-label={`Exit ${controlledMode.label}`}
+                sx={{ padding: '4px' }}
+              >
+                <Close fontSize="small" />
+              </IconButton>
+            )}
+            {onHide && (
+              <button
+                type="button"
+                onClick={onHide}
+                aria-expanded="true"
+                aria-label="Hide composer"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] font-semibold text-gray-800 hover:bg-gray-100 dark:text-nx-text dark:hover:bg-nx-active"
+              >
+                Hide
+                <KeyboardArrowDown fontSize="small" />
+              </button>
             )}
           </div>
-        </Box>
+        </div>
+
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="nx-composer flex min-w-0 flex-1 items-center gap-1 rounded-full border border-nx-input-border bg-white p-[3px] focus-within:border-nx-input-focus focus-within:ring-1 focus-within:ring-nx-input-focus dark:border-[1.5px] dark:bg-nx-raised">
+            {enhancers.map((enhancer) => {
+              const isActive = activeEnhancer?.enhancer.id === enhancer.id;
+              return (
+                <IconButton
+                  key={enhancer.id}
+                  onClick={() => {
+                    const cursor = messageInputRef.current?.selectionStart ?? currentMessage.length;
+                    const result = enhancer.button.onClick(currentMessage, cursor);
+                    setCurrentMessage(result.value);
+                    setTimeout(() => {
+                      messageInputRef.current?.focus();
+                      messageInputRef.current?.setSelectionRange(result.cursorPos, result.cursorPos);
+                      // Re-trigger detection after cursor is positioned
+                      handleMessageChange(result.value);
+                    }, 0);
+                  }}
+                  title={enhancer.button.getTitle(isActive)}
+                  sx={composerChipSx}
+                >
+                  {enhancer.button.icon}
+                </IconButton>
+              );
+            })}
+            <label htmlFor={inputId} className="sr-only">
+              {label}
+            </label>
+            <textarea
+              id={inputId}
+              ref={messageInputRef as any}
+              placeholder={placeholder}
+              aria-describedby={describedBy}
+              value={currentMessage}
+              onChange={handleChange as any}
+              onKeyDown={handleKeyDown as any}
+              className="min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base leading-snug text-[#0B0D0E] focus:outline-none sm:text-sm dark:text-nx-text"
+              rows={1}
+            />
+            <IconButton
+              onClick={handleSend}
+              aria-label="send message"
+              disabled={!currentMessage || (disableWhileWaiting && waitingForResponse)}
+              sx={composerSendSx}
+            >
+              <Send sx={{ fontSize: 18 }} />
+            </IconButton>
+          </div>
+        </div>
+
+        {activeEnhancer && (
+          <GenericEnhancerMenu
+            items={activeEnhancer.items}
+            selectedIndex={activeEnhancer.selectedIndex}
+            onSelect={handleEnhancerSelect}
+            renderItem={activeEnhancer.enhancer.renderItem}
+            getItemKey={(_item, index) => `${activeEnhancer.enhancer.id}-${index}`}
+            anchorEl={messageInputRef.current}
+            open={true}
+          />
+        )}
       </div>
     </div>
   );
