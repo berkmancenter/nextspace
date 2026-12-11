@@ -19,8 +19,13 @@ jest.mock('../../hooks/useAutoScroll', () => ({
 
 // Mock MessageInput component
 jest.mock('../../components/MessageInput', () => ({
-  MessageInput: ({ onSendMessage, label, placeholder, catchUp }: any) => (
-    <div data-testid="message-input" data-label={label} data-placeholder={placeholder}>
+  MessageInput: ({ onSendMessage, label, placeholder, phonePlaceholder, catchUp }: any) => (
+    <div
+      data-testid="message-input"
+      data-label={label}
+      data-placeholder={placeholder}
+      data-phone-placeholder={phonePlaceholder}
+    >
       {catchUp && (
         <button type="button" onClick={catchUp.onCatchUp} aria-disabled={catchUp.sent}>
           Catch me up
@@ -73,20 +78,6 @@ jest.mock('../../components/MessageFeedback', () => ({
   ),
 }));
 
-// jsdom has no matchMedia, so these tests say whether the screen is phone-sized.
-const setPhoneWidth = (isPhone: boolean) => {
-  window.matchMedia = jest.fn((query: string) => ({
-    matches: isPhone && query.includes('max-width'),
-    media: query,
-    onchange: null,
-    addListener: jest.fn(),
-    removeListener: jest.fn(),
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
-  })) as unknown as typeof window.matchMedia;
-};
-
 describe('GroupChatPanel', () => {
   const mockOnSendMessage = jest.fn();
 
@@ -125,26 +116,13 @@ describe('GroupChatPanel', () => {
     });
   });
 
-  describe('message box copy', () => {
-    afterEach(() => {
-      delete (window as { matchMedia?: unknown }).matchMedia;
-    });
+  it('names the box with the words its placeholder starts with, and asks people to ask the bot out loud', () => {
+    render(<GroupChatPanel {...baseProps} botName="Ada" />);
 
-    it('names the box for the group and invites people to ask the bot out loud', () => {
-      setPhoneWidth(false);
-      render(<GroupChatPanel {...baseProps} botName="Ada" />);
-
-      const box = screen.getByTestId('message-input');
-      expect(box).toHaveAttribute('data-label', 'Message the group');
-      expect(box).toHaveAttribute('data-placeholder', 'Message everyone, or @Ada to ask out loud');
-    });
-
-    it('uses a placeholder short enough for a phone', () => {
-      setPhoneWidth(true);
-      render(<GroupChatPanel {...baseProps} />);
-
-      expect(screen.getByTestId('message-input')).toHaveAttribute('data-placeholder', 'Message all');
-    });
+    const box = screen.getByTestId('message-input');
+    expect(box).toHaveAttribute('data-label', 'Message all');
+    expect(box).toHaveAttribute('data-placeholder', 'Message all, or @Ada to ask out loud');
+    expect(box).toHaveAttribute('data-phone-placeholder', 'Message all');
   });
 
   it('renders messages with sender name', () => {

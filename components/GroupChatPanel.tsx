@@ -16,7 +16,7 @@ import { createMentionsEnhancer } from './enhancers/mentionsEnhancer';
 import { getTimestampVisibility, normalizeAssistantPseudonym, parseMessageBody } from '../utils/Helpers';
 import { PollMessage, PollMessageBody } from './messages/PollMessage';
 import { GroupChatUnpackCard, groupChatMessageElementId } from './messages/GroupChatUnpackCard';
-import { IconButton, Tooltip, useMediaQuery, useTheme } from '@mui/material';
+import { IconButton, Tooltip } from '@mui/material';
 import ArrowCircleDownIcon from '@mui/icons-material/ArrowCircleDown';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
@@ -126,7 +126,7 @@ interface GroupChatPanelProps {
   eventName?: string;
   /** The name of the bot, if applicable */
   botName?: string;
-  /** Shows Catch me up beside the message box. */
+  /** Leave out to hide the Catch me up button. */
   catchUp?: CatchUpControl;
   /** The current value of the input in controlled mode */
   inputValue?: string;
@@ -209,8 +209,6 @@ export const GroupChatPanel = memo(function GroupChatPanel({
   // start. The enhancer's getItems() will simply return an empty list until
   // contributors are known (i.e. until messages have loaded).
   const enhancers = useMemo(() => [createMentionsEnhancer(contributors)], [contributors]);
-  const theme = useTheme();
-  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
 
   // Organize messages into threads
   const { parentMessages, threadMap } = useMemo(() => {
@@ -580,8 +578,9 @@ export const GroupChatPanel = memo(function GroupChatPanel({
             {!inputHidden && (
               <MessageInput
                 pseudonym={pseudonym}
-                label="Message the group"
-                placeholder={isPhone ? 'Message all' : `Message everyone, or @${botName} to ask out loud`}
+                label="Message all"
+                placeholder={`Message all, or @${botName} to ask out loud`}
+                phonePlaceholder="Message all"
                 pseudonymFunFact={pseudonymFunFact}
                 enhancers={enhancers}
                 onSendMessage={onSendMessage}

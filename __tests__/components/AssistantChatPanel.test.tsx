@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { AssistantChatPanel } from '../../components/AssistantChatPanel';
 import { describeCatchUpRequest } from '../../utils/catchUp';
 import { PseudonymousMessage } from '../../types.internal';
+import { clearMatchMedia, mockMatchMedia } from '../../test-utils/matchMedia';
 
 // Mock message components. A module can only be mocked once per test file — later jest.mock
 // calls for this same path inside individual tests are silently ineffective — so this top-level
@@ -83,13 +84,23 @@ jest.mock('../../components/MessageFeedback', () => ({
 
 // Mock MessageInput component
 jest.mock('../../components/MessageInput', () => ({
-  MessageInput: ({ onSendMessage, waitingForResponse, focusOnMount, focusRequest, label, placeholder, catchUp }: any) => (
+  MessageInput: ({
+    onSendMessage,
+    waitingForResponse,
+    focusOnMount,
+    focusRequest,
+    label,
+    placeholder,
+    phonePlaceholder,
+    catchUp,
+  }: any) => (
     <div
       data-testid="message-input"
       data-focus-on-mount={!!focusOnMount}
       data-focus-request={focusRequest ?? 0}
       data-label={label}
       data-placeholder={placeholder}
+      data-phone-placeholder={phonePlaceholder}
     >
       {catchUp && (
         <button type="button" onClick={catchUp.onCatchUp} aria-disabled={catchUp.sent}>
@@ -110,20 +121,6 @@ jest.mock('../../components/MessageInput', () => ({
     </div>
   ),
 }));
-
-// jsdom has no matchMedia, so these tests say whether the screen is phone-sized.
-const setPhoneWidth = (isPhone: boolean) => {
-  window.matchMedia = jest.fn((query: string) => ({
-    matches: isPhone && query.includes('max-width'),
-    media: query,
-    onchange: null,
-    addListener: jest.fn(),
-    removeListener: jest.fn(),
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
-  })) as unknown as typeof window.matchMedia;
-};
 
 describe('AssistantChatPanel', () => {
   const mockOnSendMessage = jest.fn();
@@ -177,32 +174,31 @@ describe('AssistantChatPanel', () => {
     });
   });
 
-  describe('message box copy', () => {
-    afterEach(() => {
-      delete (window as { matchMedia?: unknown }).matchMedia;
-    });
+  it('names the message box after the bot and uses the same words as its placeholder', () => {
+    render(<AssistantChatPanel {...baseProps} botName="Ada" />);
 
-    it('names the box after the bot', () => {
-      setPhoneWidth(false);
-      render(<AssistantChatPanel {...baseProps} botName="Ada" />);
-
-      const box = screen.getByTestId('message-input');
-      expect(box).toHaveAttribute('data-label', 'Message Ada');
-      expect(box).toHaveAttribute('data-placeholder', 'Enter your message here');
-    });
-
-    it('uses the bot name as the placeholder on a phone', () => {
-      setPhoneWidth(true);
-      render(<AssistantChatPanel {...baseProps} botName="Ada" />);
-
-      expect(screen.getByTestId('message-input')).toHaveAttribute('data-placeholder', 'Message Ada');
-    });
+    const box = screen.getByTestId('message-input');
+    expect(box).toHaveAttribute('data-label', 'Message Ada');
+    expect(box).toHaveAttribute('data-placeholder', 'Message Ada');
+    expect(box).not.toHaveAttribute('data-phone-placeholder');
   });
 
   it('asks the message box to take focus when the panel opens for a keyboard user', () => {
     render(<AssistantChatPanel {...baseProps} focusInputOnMount />);
 
     expect(screen.getByTestId('message-input')).toHaveAttribute('data-focus-on-mount', 'true');
+  });
+
+  describe('on a touch screen', () => {
+    afterEach(clearMatchMedia);
+
+    it('focuses the heading instead, so the on-screen keyboard stays down', () => {
+      mockMatchMedia((query) => query === '(pointer: coarse)');
+      render(<AssistantChatPanel {...baseProps} focusInputOnMount />);
+
+      expect(screen.getByTestId('message-input')).toHaveAttribute('data-focus-on-mount', 'false');
+      expect(screen.getByRole('heading', { name: /Welcome to/ })).toHaveFocus();
+    });
   });
 
   it('shows a notice above the messages, outside the live message list', () => {

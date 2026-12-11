@@ -637,10 +637,10 @@ describe('EventAssistantRoom', () => {
 
       // Wait for AssistantChatPanel input to be present
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('Enter your message here')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Message Berkie' })).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText('Enter your message here');
+      const input = screen.getByRole('textbox', { name: 'Message Berkie' });
       await user.type(input, '/');
 
       // The slash command menu should appear with /mod option
@@ -690,7 +690,7 @@ describe('EventAssistantRoom', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByRole('textbox', { name: 'Message the group' })).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Message all' })).toBeInTheDocument();
       });
 
       const user = userEvent.setup();
@@ -699,7 +699,7 @@ describe('EventAssistantRoom', () => {
       const assistantTab = screen.getAllByLabelText('Private Chat')[0];
       await user.click(assistantTab);
 
-      const input = screen.getByPlaceholderText('Enter your message here');
+      const input = screen.getByRole('textbox', { name: 'Message Berkie' });
 
       await user.type(input, '/');
 
@@ -770,10 +770,10 @@ describe('EventAssistantRoom', () => {
       await user.click(assistantTabs[0]);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('Enter your message here')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Message Berkie' })).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText('Enter your message here');
+      const input = screen.getByRole('textbox', { name: 'Message Berkie' });
       await user.type(input, '/');
 
       await waitFor(
@@ -826,7 +826,7 @@ describe('EventAssistantRoom', () => {
       await waitFor(() => expect(createConversationFromData).toHaveBeenCalled());
       const user = userEvent.setup();
       await user.click(screen.getAllByLabelText('Private Chat')[0]);
-      await user.type(await screen.findByPlaceholderText('Enter your message here'), '/');
+      await user.type(await screen.findByRole('textbox', { name: 'Message Berkie' }), '/');
 
       expect(await screen.findByText('/ask', {}, { timeout: 3000 })).toBeInTheDocument();
       expect(screen.queryByText('/mod')).not.toBeInTheDocument();
@@ -860,7 +860,7 @@ describe('EventAssistantRoom', () => {
 
       // Chat tab is the default — find the input and type a plain message
       const user = userEvent.setup();
-      const input = screen.getByRole('textbox', { name: 'Message the group' });
+      const input = screen.getByRole('textbox', { name: 'Message all' });
       await user.type(input, 'hello everyone{Enter}');
 
       await waitFor(() => {
@@ -877,7 +877,7 @@ describe('EventAssistantRoom', () => {
       await chatSetup();
 
       const user = userEvent.setup();
-      const input = screen.getByRole('textbox', { name: 'Message the group' });
+      const input = screen.getByRole('textbox', { name: 'Message all' });
       await user.type(input, '@berkie question{Enter}');
 
       await waitFor(() => {
@@ -1752,7 +1752,7 @@ describe('EventAssistantRoom', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByRole('textbox', { name: 'Message the group' })).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Message all' })).toBeInTheDocument();
       });
 
       // Simulate the component calling sendMessage with prompt response parameters
@@ -3330,7 +3330,7 @@ describe('EventAssistantRoom', () => {
 
       expect(await screen.findByText('Full description sent to your Private Chat')).toBeInTheDocument();
       expect(privateChat()).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Enter your message here')).not.toHaveFocus();
+      expect(screen.getByRole('textbox', { name: 'Message Berkie' })).not.toHaveFocus();
     });
 
     it('keeps Private Chat open beside the transcript after sending', async () => {
@@ -3664,7 +3664,7 @@ describe('EventAssistantRoom', () => {
       await renderPresentation();
 
       expect(await screen.findByRole('button', { name: /write a message/i })).toBeInTheDocument();
-      expect(screen.queryByRole('textbox', { name: 'Message the group' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Message all' })).not.toBeInTheDocument();
     });
 
     it('asks before exiting, and stays put on "Keep presenting"', async () => {
@@ -3684,10 +3684,10 @@ describe('EventAssistantRoom', () => {
       await renderPresentation();
 
       await userEvent.click(await screen.findByRole('button', { name: /write a message/i }));
-      expect(screen.getByRole('textbox', { name: 'Message the group' })).toHaveFocus();
+      expect(screen.getByRole('textbox', { name: 'Message all' })).toHaveFocus();
 
       await userEvent.click(screen.getByRole('button', { name: 'Hide composer' }));
-      expect(screen.queryByRole('textbox', { name: 'Message the group' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Message all' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /write a message/i })).toHaveFocus();
     });
 
@@ -3696,7 +3696,7 @@ describe('EventAssistantRoom', () => {
         render(<EventAssistantRoom authType={'guest'} />);
       });
 
-      expect(await screen.findByRole('textbox', { name: 'Message the group' })).not.toHaveFocus();
+      expect(await screen.findByRole('textbox', { name: 'Message all' })).not.toHaveFocus();
     });
 
     it('keeps the exit reachable before the event starts, showing the notice in the page instead of a dialog', async () => {
@@ -4594,7 +4594,7 @@ describe('EventAssistantRoom', () => {
         );
       });
       await user.click(screen.getAllByLabelText('Private Chat')[0]);
-      await screen.findByPlaceholderText('Enter your message here');
+      await screen.findByRole('textbox', { name: 'Message Berkie' });
     };
 
     const deliver = (message: unknown) => {
@@ -4991,7 +4991,7 @@ describe('EventAssistantRoom', () => {
 
       const button = await screen.findByRole('button', { name: 'Catch me up' });
 
-      expect(messageBoxRow('Message the group')).toContainElement(button);
+      expect(messageBoxRow('Message all')).toContainElement(button);
       expect(transcriptHeader()).not.toContainElement(button);
     });
 
@@ -5005,7 +5005,7 @@ describe('EventAssistantRoom', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
 
       expect(await screen.findByRole('textbox', { name: 'Message Berkie' })).toHaveFocus();
-      expect(screen.queryByRole('textbox', { name: 'Message the group' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Message all' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Sent to Private Chat' })).toHaveAttribute('aria-disabled', 'true');
       await waitFor(() =>
         expect(SendData).toHaveBeenCalledWith(
@@ -5018,6 +5018,49 @@ describe('EventAssistantRoom', () => {
       );
     });
 
+    it('tells a screen reader the catch-up was sent when Group Chat hands over to Private Chat', async () => {
+      mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
+      await act(async () => {
+        render(<EventAssistantRoom authType={'guest'} />);
+      });
+      await screen.findByText('Second passage');
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
+
+      const notice = await screen.findByText('Catch-up sent. Berkie will post it in Private Chat.');
+      expect(notice.closest('[role="status"]')).not.toBeNull();
+    });
+
+    it('stays in Group Chat when the catch-up could not be sent', async () => {
+      (SendData as jest.Mock).mockResolvedValue({ error: true, message: 'Server error' });
+      mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
+      await act(async () => {
+        render(<EventAssistantRoom authType={'guest'} />);
+      });
+      await screen.findByText('Second passage');
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
+
+      expect(await screen.findByText('Message could not be sent. Please try again.')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Message all' })).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Message Berkie' })).not.toBeInTheDocument();
+    });
+
+    it('leaves a half-written feedback note behind when Group Chat hands over to Private Chat', async () => {
+      mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
+      await openPrivateChat();
+      deliver(fromBerkie('answer-1', { text: 'Here is an answer.' }));
+      await userEvent.click(await screen.findByRole('radio', { name: 'WOW!' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Would you like to share more?' }));
+      await userEvent.click(screen.getAllByLabelText('Group Chat')[0]);
+      expect(await screen.findByText('Feedback Mode')).toBeInTheDocument();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
+
+      expect(await screen.findByRole('textbox', { name: 'Message Berkie' })).toBeInTheDocument();
+      expect(screen.queryByText('Feedback Mode')).not.toBeInTheDocument();
+    });
+
     describe('when the participant leaves Private Chat before the answer arrives', () => {
       const askFromGroupChat = async () => {
         mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
@@ -5025,7 +5068,7 @@ describe('EventAssistantRoom', () => {
         await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
         await screen.findByRole('button', { name: 'Sent to Private Chat' });
         await userEvent.click(screen.getAllByLabelText('Group Chat')[0]);
-        await screen.findByRole('textbox', { name: 'Message the group' });
+        await screen.findByRole('textbox', { name: 'Message all' });
       };
 
       it('says the catch-up was sent, then that it is ready, and opens Private Chat from the banner', async () => {
@@ -5034,13 +5077,24 @@ describe('EventAssistantRoom', () => {
 
         deliver(catchUpSummary);
         expect(await screen.findByText('Your catch-up is ready in Private Chat')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Sent to Private Chat' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('button', { name: 'Sent to Private Chat' })).not.toHaveAttribute('aria-disabled', 'true');
 
         await userEvent.click(screen.getByRole('button', { name: 'Open Private Chat' }));
 
         expect(await screen.findByTestId('catch-up-summary-message')).toBeInTheDocument();
         expect(screen.queryByText('Your catch-up is ready in Private Chat')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Catch me up' })).not.toHaveAttribute('aria-disabled', 'true');
+      });
+
+      it("opens Private Chat from Group Chat's sent button, where the answer is", async () => {
+        await askFromGroupChat();
+        deliver(catchUpSummary);
+        await screen.findByText('Your catch-up is ready in Private Chat');
+
+        await userEvent.click(screen.getByRole('button', { name: 'Sent to Private Chat' }));
+
+        expect(await screen.findByTestId('catch-up-summary-message')).toBeInTheDocument();
+        expect(screen.queryByRole('textbox', { name: 'Message all' })).not.toBeInTheDocument();
       });
 
       it('clears the banner when the participant opens Private Chat from the tabs', async () => {
@@ -5078,7 +5132,8 @@ describe('EventAssistantRoom', () => {
         render(<PresentationRoom authType={'guest'} />);
       });
 
-      await screen.findByRole('button', { name: /write a message/i });
+      await userEvent.click(await screen.findByRole('button', { name: /write a message/i }));
+      expect(screen.getByRole('textbox', { name: 'Message all' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
     });
   });

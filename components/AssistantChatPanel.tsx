@@ -60,7 +60,7 @@ interface AssistantChatPanelProps {
   inactive?: boolean;
   /** Called with no argument for a fresh catch-up, or with the failed request to resend it. */
   onCatchUp?: (retryOf?: UnpackRequestBody) => void;
-  /** Shows Catch me up beside the message box. */
+  /** Leave out to hide the Catch me up button. Separate from `onCatchUp`, which Try again uses. */
   catchUp?: CatchUpControl;
   /**
    * Looked up by ID to list the passages in a catch-up request. Leave out when the page has no
@@ -232,6 +232,12 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
   // Runs after the auto-scroll above, so the card stays in view.
   const focusMessageLoaded = !!focusMessageId && parentMessages.some((message) => message.id === focusMessageId);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Focusing the message box would raise a touch screen's keyboard over the chat, so the heading takes focus.
+  const isTouchScreen = useMediaQuery('(pointer: coarse)', { noSsr: true });
+  useEffect(() => {
+    if (focusInputOnMount && isTouchScreen) headingRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!focusMessageId) return;
     // The control that sent the reader here is gone, so focus waits on the heading rather than the page.
@@ -600,7 +606,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
                 <MessageInput
                   pseudonym={pseudonym}
                   label={`Message ${botName}`}
-                  placeholder={isMobile ? `Message ${botName}` : 'Enter your message here'}
+                  placeholder={`Message ${botName}`}
                   enhancers={enhancers}
                   onSendMessage={onSendMessage}
                   waitingForResponse={waitingForResponse}
@@ -608,7 +614,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
                   onExitControlledMode={onExitControlledMode}
                   inputValue={inputValue}
                   onInputChange={onInputChange}
-                  focusOnMount={focusInputOnMount}
+                  focusOnMount={focusInputOnMount && !isTouchScreen}
                   focusRequest={inputFocusRequest}
                   catchUp={catchUp}
                 />

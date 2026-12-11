@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MessageInput } from '../../components/MessageInput';
 import { SlashCommand, createSlashCommandEnhancer } from '../../components/enhancers/slashCommandEnhancer';
+import { clearMatchMedia, mockMatchMedia } from '../../test-utils/matchMedia';
 
 // Mock scrollIntoView (not available in jsdom)
 Element.prototype.scrollIntoView = jest.fn();
@@ -132,12 +133,28 @@ describe('MessageInput Component', () => {
       expect(screen.getByRole('textbox', { name: 'Message Berkie' })).toHaveAttribute('placeholder', 'Message all');
     });
 
-    it('keeps the send button inside the rounded box, beside the text field', () => {
+    describe('on a phone-width screen', () => {
+      afterEach(clearMatchMedia);
+
+      it('shows the phone placeholder below 640 pixels, where the layout switches to its phone spacing', () => {
+        mockMatchMedia((query) => query === '(max-width: 639.98px)');
+        render(<MessageInput {...defaultProps} placeholder="Message all, or @Berkie" phonePlaceholder="Message all" />);
+
+        expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Message all');
+      });
+
+      it('keeps the wide placeholder at 640 pixels and up', () => {
+        mockMatchMedia(() => false);
+        render(<MessageInput {...defaultProps} placeholder="Message all, or @Berkie" phonePlaceholder="Message all" />);
+
+        expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Message all, or @Berkie');
+      });
+    });
+
+    it('keeps the send button beside the text field, in the same box', () => {
       render(<MessageInput {...defaultProps} />);
 
-      const pill = screen.getByRole('textbox').parentElement;
-      expect(pill).toContainElement(screen.getByLabelText('send message'));
-      expect(pill).toHaveClass('rounded-full');
+      expect(screen.getByRole('textbox').parentElement).toContainElement(screen.getByLabelText('send message'));
     });
 
     it('has no accessibility violations', async () => {
@@ -221,12 +238,17 @@ describe('MessageInput Component', () => {
       expect(onCatchUp).not.toHaveBeenCalled();
     });
 
-    it('shortens the sent label to "Sent" on phones but keeps the full name for screen readers', () => {
-      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: true }} />);
-
+    it('opens Private Chat instead, once sent, when the chat it sits in is not Private Chat', async () => {
+      const onCatchUp = jest.fn();
+      const onViewSent = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: true, onViewSent }} />);
       const button = screen.getByRole('button', { name: 'Sent to Private Chat' });
-      expect(within(button).getByText('Sent')).toHaveClass('sm:hidden');
-      expect(within(button).getByText('Sent to Private Chat')).toHaveClass('hidden', 'sm:inline');
+
+      await userEvent.click(button);
+
+      expect(button).not.toHaveAttribute('aria-disabled', 'true');
+      expect(onViewSent).toHaveBeenCalledTimes(1);
+      expect(onCatchUp).not.toHaveBeenCalled();
     });
 
     it('stays inert while the assistant is answering something else', async () => {
@@ -238,12 +260,6 @@ describe('MessageInput Component', () => {
 
       expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(onCatchUp).not.toHaveBeenCalled();
-    });
-
-    it('is at least 44 pixels tall for touch', () => {
-      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: false }} />);
-
-      expect(screen.getByRole('button', { name: 'Catch me up' })).toHaveClass('h-11');
     });
 
     it('has no accessibility violations, before and after a press', async () => {

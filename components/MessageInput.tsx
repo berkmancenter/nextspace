@@ -1,38 +1,22 @@
 import { FC, useState, useRef, KeyboardEvent, ChangeEvent, useEffect, useCallback, useId } from 'react';
-import { IconButton, Popover, Tooltip, Typography } from '@mui/material';
+import { IconButton, Popover, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import { Send, Close, InfoOutlined, KeyboardArrowDown, Check, History } from '@mui/icons-material';
 import { CatchUpControl, ControlledInputConfig } from '../types.internal';
 import { ActiveEnhancerState, InputEnhancer } from '../types/inputEnhancer';
 import { GenericEnhancerMenu } from './GenericEnhancerMenu';
+import { chipButtonSx, sendButtonSx } from './inputButtonStyles';
 
-const composerChipSx = {
-  width: { xs: 38, sm: 36 },
-  height: { xs: 38, sm: 36 },
-  flexShrink: 0,
-  fontSize: 17,
-  fontWeight: 600,
-  color: 'var(--nx-composer-chip-fg)',
-  backgroundColor: 'var(--nx-composer-chip-bg)',
-  border: 'var(--nx-chip-btn-border)',
-  '&:hover': { color: 'var(--nx-composer-chip-hover-fg)', backgroundColor: 'var(--nx-composer-chip-hover-bg)' },
-};
-
-const composerSendSx = {
-  width: { xs: 38, sm: 36 },
-  height: { xs: 38, sm: 36 },
-  flexShrink: 0,
-  color: 'var(--nx-send-fg)',
-  backgroundColor: 'var(--nx-composer-send-bg)',
-  '&:hover': { backgroundColor: 'var(--nx-composer-send-hover-bg)' },
-  '&.Mui-disabled': { color: 'var(--nx-send-fg)', backgroundColor: 'var(--nx-composer-send-bg)', opacity: 0.5 },
-};
+// Tailwind's sm breakpoint (40rem), so the placeholder switches at the same width as the sm: classes below.
+const PHONE_WIDTH_QUERY = '(max-width: 639.98px)';
 
 interface MessageInputProps {
   /** The pseudonym of the user */
   pseudonym: string | null;
-  /** The message box's accessible name, such as "Message the group". */
+  /** The message box's accessible name. Start it with the placeholder's first words, for voice control users. */
   label: string;
   placeholder?: string;
+  /** Used below 640 pixels wide instead of `placeholder`. */
+  phonePlaceholder?: string;
   pseudonymFunFact?: string;
   /** List of input enhancers */
   enhancers: InputEnhancer<any>[];
@@ -58,7 +42,7 @@ interface MessageInputProps {
   focusOnMount?: boolean;
   /** Takes keyboard focus each time this number changes after mounting. */
   focusRequest?: number;
-  /** Shows Catch me up beside the message box. */
+  /** Leave out to hide the Catch me up button. */
   catchUp?: CatchUpControl;
 }
 
@@ -66,6 +50,7 @@ export const MessageInput: FC<MessageInputProps> = ({
   pseudonym,
   label,
   placeholder = 'Enter your message here',
+  phonePlaceholder = placeholder,
   pseudonymFunFact,
   enhancers,
   waitingForResponse,
@@ -89,6 +74,7 @@ export const MessageInput: FC<MessageInputProps> = ({
   const [activeEnhancer, setActiveEnhancer] = useState<ActiveEnhancerState<any> | null>(null);
   const [pseudonymInfoAnchor, setPseudonymInfoAnchor] = useState<HTMLButtonElement | null>(null);
 
+  const isPhone = useMediaQuery(PHONE_WIDTH_QUERY, { noSsr: true });
   const messageInputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const pseudonymLineId = useId();
@@ -262,7 +248,7 @@ export const MessageInput: FC<MessageInputProps> = ({
   const describedBy = controlledMode ? `${pseudonymLineId} ${modeLabelId}` : pseudonymLineId;
 
   return (
-    <div className="border-t border-gray-200 bg-white px-3.5 pt-2.5 pb-3 sm:px-8 sm:pt-3 sm:pb-4 dark:border-nx-border-subtle dark:bg-nx-base">
+    <div className="bg-white px-3.5 pt-2.5 pb-3 sm:px-8 sm:pt-3 sm:pb-4 dark:bg-nx-base">
       <div className="flex w-full flex-col gap-1.5 sm:gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.04em] text-gray-600 sm:text-xs dark:text-nx-text-secondary">
@@ -354,7 +340,7 @@ export const MessageInput: FC<MessageInputProps> = ({
                     }, 0);
                   }}
                   title={enhancer.button.getTitle(isActive)}
-                  sx={composerChipSx}
+                  sx={chipButtonSx}
                 >
                   {enhancer.button.icon}
                 </IconButton>
@@ -366,19 +352,19 @@ export const MessageInput: FC<MessageInputProps> = ({
             <textarea
               id={inputId}
               ref={messageInputRef as any}
-              placeholder={placeholder}
+              placeholder={isPhone ? phonePlaceholder : placeholder}
               aria-describedby={describedBy}
               value={currentMessage}
               onChange={handleChange as any}
               onKeyDown={handleKeyDown as any}
-              className="min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base leading-snug text-[#0B0D0E] focus:outline-none sm:text-sm dark:text-nx-text"
+              className="min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base leading-snug text-[#0B0D0E] placeholder:text-gray-600 focus:outline-none sm:text-sm dark:text-nx-text"
               rows={1}
             />
             <IconButton
               onClick={handleSend}
               aria-label="send message"
               disabled={!currentMessage || (disableWhileWaiting && waitingForResponse)}
-              sx={composerSendSx}
+              sx={sendButtonSx}
             >
               <Send sx={{ fontSize: 18 }} />
             </IconButton>
@@ -405,7 +391,14 @@ export const MessageInput: FC<MessageInputProps> = ({
 const CATCH_UP_HELP_TEXT = 'A short summary of the last 60 seconds, in your Private Chat. Only you see it.';
 
 const CatchUpButton = ({ catchUp }: { catchUp: CatchUpControl }) => {
-  const inert = catchUp.sent || !!catchUp.waiting;
+  const opensPrivateChat = catchUp.sent && !!catchUp.onViewSent;
+  const inert = catchUp.sent ? !opensPrivateChat : !!catchUp.waiting;
+  const handleClick = () => {
+    if (opensPrivateChat) catchUp.onViewSent?.();
+    else if (!inert) catchUp.onCatchUp();
+  };
+  // Below 360 pixels the words drop to sr-only, so the text box keeps room; the name and tooltip stay.
+  const wordsClass = 'max-[360px]:sr-only';
   return (
     // describeChild keeps "Catch me up" as the button's name; otherwise the tooltip text replaces it.
     <Tooltip title={CATCH_UP_HELP_TEXT} describeChild arrow>
@@ -414,10 +407,10 @@ const CatchUpButton = ({ catchUp }: { catchUp: CatchUpControl }) => {
         aria-disabled={inert}
         // Phones show only "Sent", so the full words stay in the name for screen readers.
         aria-label={catchUp.sent ? 'Sent to Private Chat' : undefined}
-        onClick={() => !inert && catchUp.onCatchUp()}
+        onClick={handleClick}
         className={`flex h-11 flex-shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full border px-3 text-[13px] sm:gap-1.5 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-[#4845D2] ${
           catchUp.sent
-            ? 'border-[#A5B4FC] bg-[#A5B4FC] font-bold text-[#200434] dark:border-nx-border-interactive dark:bg-nx-border-interactive dark:text-nx-base'
+            ? `border-[#A5B4FC] bg-[#A5B4FC] font-bold text-[#200434] dark:border-nx-border-interactive dark:bg-nx-border-interactive dark:text-nx-base ${opensPrivateChat ? 'hover:bg-[#C7D2FE]' : ''}`
             : `border-[#C7D2FE] bg-[#EDE9FE] font-semibold text-[#312E81] dark:border-nx-border-interactive dark:bg-nx-active dark:text-nx-text ${inert ? 'opacity-60' : 'hover:bg-[#E0E7FF]'}`
         } ${inert ? 'cursor-default' : 'cursor-pointer'}`}
       >
@@ -428,11 +421,11 @@ const CatchUpButton = ({ catchUp }: { catchUp: CatchUpControl }) => {
         )}
         {catchUp.sent ? (
           <>
-            <span className="sm:hidden">Sent</span>
+            <span className={`sm:hidden ${wordsClass}`}>Sent</span>
             <span className="hidden sm:inline">Sent to Private Chat</span>
           </>
         ) : (
-          'Catch me up'
+          <span className={wordsClass}>Catch me up</span>
         )}
       </button>
     </Tooltip>

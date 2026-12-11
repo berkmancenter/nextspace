@@ -760,6 +760,8 @@ export interface CatchUpControl {
   sent: boolean;
   /** The assistant is answering something else, so a new catch-up has to wait. */
   waiting?: boolean;
+  /** Pressing the button while `sent` calls this, for a chat other than Private Chat. Without it the button is inert. */
+  onViewSent?: () => void;
 }
 
 /**
