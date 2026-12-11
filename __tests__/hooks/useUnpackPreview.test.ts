@@ -32,6 +32,7 @@ const preview = {
     headline: 'Doctrinal half-life',
     visual: null,
   },
+  askCounts: [{ chunkId: 'c1', count: 2, youAsked: false }],
 };
 
 const requestBody = (call: unknown[]) => JSON.parse((call[3] as RequestInit).body as string);
@@ -59,7 +60,11 @@ describe('useUnpackPreview', () => {
     expect(mockSendData).toHaveBeenCalledTimes(1);
     expect(mockSendData.mock.calls[0][0]).toBe('unpack/conv-1/preview');
     expect(requestBody(mockSendData.mock.calls[0])).toEqual({ ...range, transcriptPasscode: passcode });
-    expect(result.current.state).toEqual({ status: 'ready', explanation: preview.explanation });
+    expect(result.current.state).toEqual({
+      status: 'ready',
+      explanation: preview.explanation,
+      askCounts: preview.askCounts,
+    });
   });
 
   it('says where the card is when this participant already sent the passage to Private Chat', async () => {
@@ -69,7 +74,21 @@ describe('useUnpackPreview', () => {
 
     await act(async () => jest.advanceTimersByTime(UNPACK_PREVIEW_DELAY_MS));
 
-    expect(result.current.state).toEqual({ status: 'ready', explanation: preview.explanation, sentToPrivateChat });
+    expect(result.current.state).toEqual({
+      status: 'ready',
+      explanation: preview.explanation,
+      askCounts: preview.askCounts,
+      sentToPrivateChat,
+    });
+  });
+
+  it('reads a preview from a server that sends no ask counts as nobody having asked', async () => {
+    mockSendData.mockResolvedValue({ askId: preview.askId, explanation: preview.explanation });
+    const { result } = renderHook(() => useUnpackPreview('conv-1', range, passcode));
+
+    await act(async () => jest.advanceTimersByTime(UNPACK_PREVIEW_DELAY_MS));
+
+    expect(result.current.state).toEqual({ status: 'ready', explanation: preview.explanation, askCounts: [] });
   });
 
   it('asks only about the newest selection when it changes before the delay ends', async () => {
@@ -164,7 +183,11 @@ describe('useUnpackPreview', () => {
     await act(async () => result.current.retry());
 
     expect(mockSendData).toHaveBeenCalledTimes(2);
-    expect(result.current.state).toEqual({ status: 'ready', explanation: preview.explanation });
+    expect(result.current.state).toEqual({
+      status: 'ready',
+      explanation: preview.explanation,
+      askCounts: preview.askCounts,
+    });
   });
 });
 

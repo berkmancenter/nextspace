@@ -56,7 +56,8 @@ export function useUnpackPreview(conversationId: string, range: UnpackSelection 
         setState({ status: 'error', reason: response?.reason });
         return;
       }
-      const { explanation, askCounts, sentToPrivateChat } = response as unknown as UnpackPreview;
+      // A server from before ask counts existed leaves askCounts out.
+      const { explanation, askCounts = [], sentToPrivateChat } = response as unknown as UnpackPreview;
       setState({ status: 'ready', explanation, askCounts, sentToPrivateChat });
     };
 
