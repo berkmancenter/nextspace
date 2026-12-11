@@ -22,7 +22,7 @@ import { RetrieveData, SendData } from '../../utils';
 const mockRetrieveData = RetrieveData as jest.Mock;
 const mockSendData = SendData as jest.Mock;
 
-const getSwitches = () => screen.getAllByRole('switch');
+const getSwitch = () => screen.getByRole('switch');
 
 describe('PreferencesPanel', () => {
   beforeEach(() => {
@@ -45,17 +45,18 @@ describe('PreferencesPanel', () => {
       expect(screen.getByText('How Aria helps you during the event')).toBeInTheDocument();
     });
 
-    it('renders Jargon Filter and Visual Responses toggles', () => {
+    it('renders only the Visual Responses toggle, since the jargon filter was replaced by the Unpacker', () => {
       mockRetrieveData.mockResolvedValue({});
       render(<PreferencesPanel botName="Berkie" />);
-      expect(screen.getByText('Jargon Filter')).toBeInTheDocument();
       expect(screen.getByText('Visual Responses')).toBeInTheDocument();
+      expect(screen.queryByText('Jargon Filter')).not.toBeInTheDocument();
+      expect(screen.getAllByRole('switch')).toHaveLength(1);
     });
 
     it('renders toggles disabled while loading', () => {
       mockRetrieveData.mockResolvedValue(new Promise(() => {})); // never resolves
       render(<PreferencesPanel botName="Berkie" />);
-      getSwitches().forEach((s) => expect(s).toBeDisabled());
+      expect(getSwitch()).toBeDisabled();
     });
   });
 
@@ -63,55 +64,51 @@ describe('PreferencesPanel', () => {
     it('enables toggles after preferences load', async () => {
       mockRetrieveData.mockResolvedValue({});
       render(<PreferencesPanel botName="Berkie" />);
-      await waitFor(() => getSwitches().forEach((s) => expect(s).not.toBeDisabled()));
+      await waitFor(() => expect(getSwitch()).not.toBeDisabled());
     });
 
     it('reflects saved preferences from the API', async () => {
-      mockRetrieveData.mockResolvedValue({ jargonClarification: true, visualResponse: false });
+      mockRetrieveData.mockResolvedValue({ visualResponse: true });
       render(<PreferencesPanel botName="Berkie" />);
-      await waitFor(() => {
-        const [jargon, visual] = getSwitches();
-        expect(jargon).toBeChecked();
-        expect(visual).not.toBeChecked();
-      });
+      await waitFor(() => expect(getSwitch()).toBeChecked());
     });
 
-    it('strips unknown fields like _id from the API response', async () => {
+    it('strips unknown fields like _id and the retired jargonClarification from the API response', async () => {
       mockRetrieveData.mockResolvedValue({ jargonClarification: true, visualResponse: false, _id: 'db-id-123' });
       const user = userEvent.setup();
       render(<PreferencesPanel botName="Berkie" />);
-      await waitFor(() => getSwitches().forEach((s) => expect(s).not.toBeDisabled()));
+      await waitFor(() => expect(getSwitch()).not.toBeDisabled());
 
-      await user.click(getSwitches()[0]);
+      await user.click(getSwitch());
 
       expect(mockSendData).toHaveBeenCalledWith(
         'users/user/user-123/preferences',
-        { jargonClarification: false, visualResponse: false },
+        { visualResponse: true },
         undefined,
         undefined,
         'PUT',
       );
     });
 
-    it('defaults both toggles to off when API returns empty object', async () => {
+    it('defaults the toggle to off when API returns empty object', async () => {
       mockRetrieveData.mockResolvedValue({});
       render(<PreferencesPanel botName="Berkie" />);
-      await waitFor(() => getSwitches().forEach((s) => expect(s).not.toBeChecked()));
+      await waitFor(() => expect(getSwitch()).not.toBeChecked());
     });
   });
 
   describe('toggling preferences', () => {
     it('calls SendData with updated preferences when a toggle is clicked', async () => {
       const user = userEvent.setup();
-      mockRetrieveData.mockResolvedValue({ jargonClarification: false, visualResponse: false });
+      mockRetrieveData.mockResolvedValue({ visualResponse: false });
       render(<PreferencesPanel botName="Berkie" />);
-      await waitFor(() => getSwitches().forEach((s) => expect(s).not.toBeDisabled()));
+      await waitFor(() => expect(getSwitch()).not.toBeDisabled());
 
-      await user.click(getSwitches()[0]);
+      await user.click(getSwitch());
 
       expect(mockSendData).toHaveBeenCalledWith(
         'users/user/user-123/preferences',
-        { jargonClarification: true, visualResponse: false },
+        { visualResponse: true },
         undefined,
         undefined,
         'PUT',
@@ -120,24 +117,13 @@ describe('PreferencesPanel', () => {
 
     it('optimistically updates the toggle before API responds', async () => {
       const user = userEvent.setup();
-      mockRetrieveData.mockResolvedValue({ jargonClarification: false, visualResponse: false });
+      mockRetrieveData.mockResolvedValue({ visualResponse: false });
       mockSendData.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({}), 500)));
       render(<PreferencesPanel botName="Berkie" />);
-      await waitFor(() => getSwitches().forEach((s) => expect(s).not.toBeDisabled()));
+      await waitFor(() => expect(getSwitch()).not.toBeDisabled());
 
-      await user.click(getSwitches()[0]);
-      expect(getSwitches()[0]).toBeChecked();
-    });
-
-    it('toggles both preferences independently', async () => {
-      const user = userEvent.setup();
-      mockRetrieveData.mockResolvedValue({ jargonClarification: false, visualResponse: false });
-      render(<PreferencesPanel botName="Berkie" />);
-      await waitFor(() => getSwitches().forEach((s) => expect(s).not.toBeDisabled()));
-
-      await user.click(getSwitches()[1]);
-      expect(getSwitches()[0]).not.toBeChecked();
-      expect(getSwitches()[1]).toBeChecked();
+      await user.click(getSwitch());
+      expect(getSwitch()).toBeChecked();
     });
   });
 });
