@@ -109,6 +109,33 @@ describe('PresentationHeader', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
     });
 
+    it('shows the participant short URL alongside the QR code when there is one', async () => {
+      render(
+        <PresentationHeader
+          eventName="Legal Telescopes"
+          onExit={jest.fn().mockResolvedValue(true)}
+          participantUrl={participantUrl}
+          participantShortUrl="https://short.link/abc123"
+        />,
+      );
+
+      await screen.findByRole('img', { name: 'Scan to join as a participant' });
+      expect(screen.getByText('https://short.link/abc123')).toBeInTheDocument();
+    });
+
+    it('shows no short URL text when the conversation has none', async () => {
+      render(
+        <PresentationHeader
+          eventName="Legal Telescopes"
+          onExit={jest.fn().mockResolvedValue(true)}
+          participantUrl={participantUrl}
+        />,
+      );
+
+      await screen.findByRole('img', { name: 'Scan to join as a participant' });
+      expect(screen.queryByText(/short\.link/)).not.toBeInTheDocument();
+    });
+
     it('hides the QR code on toggle click, and shows it again on a second click', async () => {
       render(
         <PresentationHeader

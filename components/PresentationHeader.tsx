@@ -17,13 +17,15 @@ interface PresentationHeaderProps {
   onExit: () => Promise<boolean>;
   /** The event's participant link, shown as a QR code on request. Omitted if there is none. */
   participantUrl?: string;
+  /** The participant link's own short URL, shown as text alongside the QR code. Omitted if link shortening isn't configured. */
+  participantShortUrl?: string;
 }
 
 /**
  * Header for the presentation view, in place of the app's navigation header. Exiting asks first,
  * because a stray click on a projected screen would otherwise drop the whole room out of the view.
  */
-export const PresentationHeader = ({ eventName, onExit, participantUrl }: PresentationHeaderProps) => {
+export const PresentationHeader = ({ eventName, onExit, participantUrl, participantShortUrl }: PresentationHeaderProps) => {
   const [confirmingExit, setConfirmingExit] = useState(false);
   const [exitFailed, setExitFailed] = useState(false);
   const { theme, toggleTheme } = usePresenterTheme();
@@ -65,6 +67,15 @@ export const PresentationHeader = ({ eventName, onExit, participantUrl }: Presen
         <span className="whitespace-nowrap rounded-full bg-nx-pill px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-nx-pill-text">
           Presentation view
         </span>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={`Switch to ${switchTo} mode`}
+          title={`Switch to ${switchTo} mode`}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full border-[1.5px] dark:border-2 border-gray-300 bg-gray-100 text-gray-800 hover:bg-gray-200 dark:hover:bg-nx-active"
+        >
+          {theme === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+        </button>
         {participantUrl && (
           <button
             ref={setQrAnchorEl}
@@ -78,15 +89,6 @@ export const PresentationHeader = ({ eventName, onExit, participantUrl }: Presen
             <QrCode2Icon />
           </button>
         )}
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={`Switch to ${switchTo} mode`}
-          title={`Switch to ${switchTo} mode`}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full border-[1.5px] dark:border-2 border-gray-300 bg-gray-100 text-gray-800 hover:bg-gray-200 dark:hover:bg-nx-active"
-        >
-          {theme === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-        </button>
         <button
           type="button"
           onClick={() => setConfirmingExit(true)}
@@ -108,6 +110,14 @@ export const PresentationHeader = ({ eventName, onExit, participantUrl }: Presen
               <span className="text-lg font-bold uppercase tracking-wide text-[#4845D2] dark:text-nx-text">
                 Scan to join
               </span>
+              {participantShortUrl && (
+                // Capped to the QR code's own width and allowed to wrap, so a long URL can never
+                // widen this card past the QR code - otherwise the popper (anchored bottom-end)
+                // grows leftward with it and can reach into the chat panel below the header.
+                <span className="max-w-[260px] break-words text-center text-lg font-bold text-gray-600 dark:text-nx-text">
+                  {participantShortUrl}
+                </span>
+              )}
             </div>
           </Paper>
         </Popper>

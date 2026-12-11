@@ -37,6 +37,8 @@ export interface UseConversationSetupReturn {
   agentIds: string[];
   conversationFeatures: { name: string; enabled?: boolean; config?: { [key: string]: unknown } }[];
   participantUrl: string;
+  /** The participant link's own short URL, if link shortening is configured. Absent otherwise. */
+  participantShortUrl?: string;
   feedbackFrequency: number;
   transcriptPasscode: string;
   chatPasscode: string;
@@ -91,6 +93,7 @@ export function useConversationSetup({
     { name: string; enabled?: boolean; config?: { [key: string]: unknown } }[]
   >([]);
   const [participantUrl, setParticipantUrl] = useState<string>('');
+  const [participantShortUrl, setParticipantShortUrl] = useState<string | undefined>(undefined);
   const [feedbackFrequency, setFeedbackFrequency] = useState<number>(1);
   const [transcriptPasscode, setTranscriptPasscode] = useState<string>('');
   const [chatPasscode, setChatPasscode] = useState<string>('');
@@ -177,6 +180,10 @@ export function useConversationSetup({
           `${window.location.origin}/assistant/?conversationId=${query.conversationId}` +
             channels.map((channel) => `&channel=${channel}`).join(''),
         );
+        // Server-computed, so this is only ever here when link shortening is actually
+        // configured - absent otherwise, and absent entirely on an older conversation fetched
+        // before eventLinks existed.
+        setParticipantShortUrl(conversation.eventLinks?.nextspace?.participant?.shortUrl);
         if (conversation.name) setEventName(conversation.name);
 
         const frequency = (conversation?.properties?.feedbackFrequency as number) || 1;
@@ -380,6 +387,7 @@ export function useConversationSetup({
     agentIds,
     conversationFeatures,
     participantUrl,
+    participantShortUrl,
     feedbackFrequency,
     transcriptPasscode,
     chatPasscode,
