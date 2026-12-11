@@ -33,14 +33,14 @@ const GUIDE_RESPONSE = {
       description: 'Generate a visual mind map.',
     },
     {
-      name: 'jargonFilter',
-      label: 'Jargon Filter',
+      name: 'visualPreference',
+      label: 'Visuals',
       category: 'assistant',
       userControlled: true,
       default: true,
       enabled: true,
       agents: [],
-      description: 'Explains jargon automatically.',
+      description: 'Generates a visual when it would help explain a concept.',
     },
     {
       name: 'collectiveVoice',
@@ -71,14 +71,14 @@ const GUIDE_RESPONSE_WITH_DISABLED = {
   features: [
     ...GUIDE_RESPONSE.features.slice(0, 1),
     {
-      name: 'jargonFilter',
-      label: 'Jargon Filter',
+      name: 'visualPreference',
+      label: 'Visuals',
       category: 'assistant',
       userControlled: true,
       default: true,
       enabled: false,
       agents: [],
-      description: 'Explains jargon automatically.',
+      description: 'Generates a visual when it would help explain a concept.',
     },
     ...GUIDE_RESPONSE.features.slice(2),
   ],
@@ -215,7 +215,7 @@ describe('GuidePage', () => {
     resolveWith(GUIDE_RESPONSE);
     render(<GuidePage />);
     await waitFor(() => {
-      expect(screen.getByText('Jargon Filter')).toBeInTheDocument();
+      expect(screen.getByText('Visuals')).toBeInTheDocument();
       expect(screen.getByText(/toggle these on or off anytime via/i)).toBeInTheDocument();
     });
   });
@@ -280,7 +280,7 @@ describe('GuidePage', () => {
     resolveWith(GUIDE_RESPONSE);
     render(<GuidePage />);
     await waitFor(() => {
-      expect(screen.getByText('Jargon Filter')).toBeInTheDocument();
+      expect(screen.getByText('Visuals')).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Preferences' })).toBeInTheDocument();
     });
   });
@@ -288,7 +288,7 @@ describe('GuidePage', () => {
   it('omits a disabled user-controlled feature from the Preferences section', async () => {
     resolveWith(GUIDE_RESPONSE_WITH_DISABLED);
     render(<GuidePage />);
-    await waitFor(() => expect(screen.queryByText('Jargon Filter')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Visuals')).not.toBeInTheDocument());
   });
 
   it("shows 'Not available' pill for a disabled automatic feature", async () => {

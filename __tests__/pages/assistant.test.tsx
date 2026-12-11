@@ -189,15 +189,6 @@ jest.mock('../../components/messages', () => ({
     const messageText = typeof message.body === 'string' ? message.body : message.body?.text || '';
     return <div data-testid="user-message">{messageText}</div>;
   },
-  JargonClarificationMessage: ({ message }: any) => {
-    const body = typeof message.body === 'object' ? message.body : {};
-    return (
-      <div data-testid="jargon-clarification-message">
-        {body.sourceText && <div>{body.sourceText}</div>}
-        {body.text && <div>{body.text}</div>}
-      </div>
-    );
-  },
   CatchUpSummaryMessage: ({ message }: any) => <div data-testid="catch-up-summary-message">{message.body.inShort}</div>,
   UnpackExplanationMessage: ({
     message,
@@ -1450,7 +1441,7 @@ describe('EventAssistantRoom', () => {
       (createConversationFromData as jest.Mock).mockResolvedValue({
         agents: [
           { id: 'agent-123', agentType: 'eventAssistant' },
-          { id: 'jargon-agent-456', agentType: 'jargonFilterAgent' },
+          { id: 'librarian-agent-456', agentType: 'librarian' },
           { id: 'future-agent-789', agentType: 'someNewAgent' },
         ],
         type: { name: 'eventAssistant' },
@@ -1471,7 +1462,7 @@ describe('EventAssistantRoom', () => {
           expect.objectContaining({
             channels: expect.arrayContaining([
               { name: 'direct-user-123-agent-123', passcode: null, direct: true },
-              { name: 'direct-user-123-jargon-agent-456', passcode: null, direct: true },
+              { name: 'direct-user-123-librarian-agent-456', passcode: null, direct: true },
               { name: 'direct-user-123-future-agent-789', passcode: null, direct: true },
             ]),
           }),
@@ -1483,7 +1474,7 @@ describe('EventAssistantRoom', () => {
       (createConversationFromData as jest.Mock).mockResolvedValue({
         agents: [
           { id: 'agent-123', agentType: 'eventAssistant' },
-          { id: 'jargon-agent-456', agentType: 'jargonFilterAgent' },
+          { id: 'librarian-agent-456', agentType: 'librarian' },
         ],
         type: { name: 'eventAssistant' },
       });
@@ -1503,7 +1494,7 @@ describe('EventAssistantRoom', () => {
           'mock-access-token',
         );
         expect(RetrieveData).toHaveBeenCalledWith(
-          'messages/a1b2c3d4e5f6a1b2c3d4e5f6?channel=direct-user-123-jargon-agent-456',
+          'messages/a1b2c3d4e5f6a1b2c3d4e5f6?channel=direct-user-123-librarian-agent-456',
           'mock-access-token',
         );
       });
@@ -1512,11 +1503,10 @@ describe('EventAssistantRoom', () => {
     it('displays messages from any agent direct channel in the assistant panel', async () => {
       const secondaryAgentMessage = {
         id: 'secondary-msg-1',
-        body: { type: 'jargon_clarification', text: 'An SLO is a reliability target.', sourceText: 'Our SLOs...' },
-        bodyType: 'json',
+        body: 'An SLO is a reliability target.',
         fromAgent: true,
-        channels: ['direct-user-123-jargon-agent-456'],
-        pseudonym: 'Jargon Filter',
+        channels: ['direct-user-123-librarian-agent-456'],
+        pseudonym: 'Librarian',
         createdAt: '2024-01-01T10:00:00Z',
         pause: false,
         visible: true,
@@ -1527,14 +1517,14 @@ describe('EventAssistantRoom', () => {
       (createConversationFromData as jest.Mock).mockResolvedValue({
         agents: [
           { id: 'agent-123', agentType: 'eventAssistant' },
-          { id: 'jargon-agent-456', agentType: 'jargonFilterAgent' },
+          { id: 'librarian-agent-456', agentType: 'librarian' },
         ],
         type: { name: 'eventAssistant' },
       });
 
       (RetrieveData as jest.Mock).mockImplementation((path: string) => {
         if (path.startsWith('conversations/')) return Promise.resolve({ agents: [] });
-        if (path.includes('jargon-agent-456')) return Promise.resolve([secondaryAgentMessage]);
+        if (path.includes('librarian-agent-456')) return Promise.resolve([secondaryAgentMessage]);
         return Promise.resolve([]);
       });
 
@@ -1556,7 +1546,7 @@ describe('EventAssistantRoom', () => {
       (createConversationFromData as jest.Mock).mockResolvedValue({
         agents: [
           { id: 'agent-123', agentType: 'eventAssistant' },
-          { id: 'jargon-agent-456', agentType: 'jargonFilterAgent' },
+          { id: 'librarian-agent-456', agentType: 'librarian' },
         ],
         type: { name: 'eventAssistant' },
       });
@@ -1596,12 +1586,11 @@ describe('EventAssistantRoom', () => {
       act(() => {
         messageHandlers.forEach((handler) =>
           handler({
-            id: 'msg-jargon-1',
-            body: { type: 'jargon_clarification', text: 'An SLO is a reliability target.', sourceText: 'Our SLOs...' },
-            bodyType: 'json',
+            id: 'msg-librarian-1',
+            body: 'An SLO is a reliability target.',
             fromAgent: true,
-            channels: ['direct-user-123-jargon-agent-456'],
-            pseudonym: 'Jargon Filter Agent',
+            channels: ['direct-user-123-librarian-agent-456'],
+            pseudonym: 'Librarian',
             pause: false,
             visible: true,
             upVotes: [],
@@ -1617,11 +1606,11 @@ describe('EventAssistantRoom', () => {
 
     it('routes replies to the channel of the parent message, not the primary agent channel', async () => {
       const secondaryAgentMessage = {
-        id: 'jargon-msg-1',
-        body: 'A clarification from jargon agent',
+        id: 'librarian-msg-1',
+        body: 'A reading suggestion from the librarian',
         fromAgent: true,
-        channels: ['direct-user-123-jargon-agent-456'],
-        pseudonym: 'Jargon Filter',
+        channels: ['direct-user-123-librarian-agent-456'],
+        pseudonym: 'Librarian',
         createdAt: '2024-01-01T10:00:00Z',
         pause: false,
         visible: true,
@@ -1632,14 +1621,14 @@ describe('EventAssistantRoom', () => {
       (createConversationFromData as jest.Mock).mockResolvedValue({
         agents: [
           { id: 'agent-123', agentType: 'eventAssistant' },
-          { id: 'jargon-agent-456', agentType: 'jargonFilterAgent' },
+          { id: 'librarian-agent-456', agentType: 'librarian' },
         ],
         type: { name: 'eventAssistant' },
       });
 
       (RetrieveData as jest.Mock).mockImplementation((path: string) => {
         if (path.startsWith('conversations/')) return Promise.resolve({ agents: [] });
-        if (path.includes('jargon-agent-456')) return Promise.resolve([secondaryAgentMessage]);
+        if (path.includes('librarian-agent-456')) return Promise.resolve([secondaryAgentMessage]);
         return Promise.resolve([]);
       });
 
@@ -1653,7 +1642,7 @@ describe('EventAssistantRoom', () => {
       await user.click(screen.getAllByLabelText('Private Chat')[0]);
 
       await waitFor(() => {
-        expect(screen.getByText('A clarification from jargon agent')).toBeInTheDocument();
+        expect(screen.getByText('A reading suggestion from the librarian')).toBeInTheDocument();
       });
     });
   });

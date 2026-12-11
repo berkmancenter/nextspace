@@ -53,7 +53,7 @@ const formatTimeZone = (isoString?: string) => {
 /**
  * The organizer-controlled features for the eventAssistant conversation type, kept in sync
  * with llm_engine/src/conversations/eventAssistant.ts. Participant-controlled features
- * (mindmap, visual, visualPreference, jargonFilter) are intentionally excluded — they aren't
+ * (mindmap, visual, visualPreference) are intentionally excluded — they aren't
  * organizer configuration.
  */
 const ORGANIZER_FEATURES: { name: string; label: string; default: boolean }[] = [

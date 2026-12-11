@@ -346,14 +346,6 @@ const mockConfig = {
           default: true,
           properties: [],
         },
-        {
-          name: 'jargonFilter',
-          label: 'Jargon Filter',
-          description: 'Automatically explains jargon and technical terms used by speakers.',
-          userControlled: true,
-          default: true,
-          properties: [],
-        },
       ],
     },
     {
@@ -1579,7 +1571,6 @@ describe('EventCreationForm Component', () => {
       expect(screen.queryByText('Submit to Moderator')).not.toBeInTheDocument();
       expect(screen.queryByText('Mind Map')).not.toBeInTheDocument();
       expect(screen.queryByText('Visual Response')).not.toBeInTheDocument();
-      expect(screen.queryByText('Jargon Filter')).not.toBeInTheDocument();
     });
 
     it('saves the Unpacker as on when the organizer checks it', async () => {
@@ -3303,7 +3294,6 @@ describe('EventCreationForm Component', () => {
                 { name: 'mod', enabled: true, config: {} },
                 { name: 'mindmap', enabled: false, config: {} },
                 { name: 'visual', enabled: true, config: {} },
-                { name: 'jargonFilter', enabled: true, config: {} },
               ],
             }),
           );

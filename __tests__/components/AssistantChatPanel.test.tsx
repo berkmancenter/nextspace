@@ -21,15 +21,6 @@ jest.mock('../../components/messages', () => ({
     const messageText = typeof message.body === 'string' ? message.body : message.body?.text || '';
     return <div data-testid="user-message">{messageText}</div>;
   },
-  JargonClarificationMessage: ({ message }: any) => {
-    const body = typeof message.body === 'object' ? message.body : {};
-    return (
-      <div data-testid="jargon-clarification-message">
-        {body.sourceText && <div>{body.sourceText}</div>}
-        {body.text && <div>{body.text}</div>}
-      </div>
-    );
-  },
   CatchUpSummaryMessage: ({ message, onShowInTranscript }: any) => (
     <div data-testid="catch-up-summary-message">
       {message.body.inShort}
@@ -1061,7 +1052,6 @@ describe('AssistantChatPanel', () => {
           const messageText = typeof message.body === 'string' ? message.body : message.body?.text || '';
           return <div data-testid="user-message">{messageText}</div>;
         },
-        JargonClarificationMessage: () => null,
       }));
 
       const messages = [
