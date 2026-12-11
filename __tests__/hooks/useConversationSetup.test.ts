@@ -349,6 +349,37 @@ describe('useConversationSetup', () => {
         );
       });
     });
+
+    describe('participantShortUrl', () => {
+      it("reads the participant link's short URL from the fetched conversation", async () => {
+        mockCreateConversationFromData.mockResolvedValue(
+          makeConversation({
+            eventLinks: {
+              nextspace: {
+                participant: { url: 'https://example.com/assistant', shortUrl: 'https://short.link/abc123', label: 'Participant link' },
+              },
+            },
+          }),
+        );
+        const { result } = renderSetup();
+
+        await waitFor(() => {
+          expect(result.current.eventStatusLoaded).toBe(true);
+        });
+
+        expect(result.current.participantShortUrl).toBe('https://short.link/abc123');
+      });
+
+      it('is undefined when the conversation has no eventLinks (link shortening not configured, or an older conversation)', async () => {
+        const { result } = renderSetup();
+
+        await waitFor(() => {
+          expect(result.current.eventStatusLoaded).toBe(true);
+        });
+
+        expect(result.current.participantShortUrl).toBeUndefined();
+      });
+    });
   });
 
   describe('agent resolution', () => {

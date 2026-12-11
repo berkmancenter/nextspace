@@ -137,6 +137,7 @@ export function EventAssistantRoom({
     agentIds,
     conversationFeatures,
     participantUrl,
+    participantShortUrl,
     feedbackFrequency,
     transcriptPasscode,
     chatPasscode,
@@ -874,7 +875,12 @@ export function EventAssistantRoom({
   return (
     <>
       {presentation && (
-        <PresentationHeader eventName={eventName} onExit={exitPresentation} participantUrl={participantUrl} />
+        <PresentationHeader
+          eventName={eventName}
+          onExit={exitPresentation}
+          participantUrl={participantUrl}
+          participantShortUrl={participantShortUrl}
+        />
       )}
       {/* On mobile the bottom padding keeps the fixed nav bar off the content. Below lg the height subtracts
           only the header (MUI's toolbar: 56px, 64px from 600px wide), or a gap opens above the nav bar. */}
