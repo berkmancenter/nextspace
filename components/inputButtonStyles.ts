@@ -1,26 +1,22 @@
-/** Shared `sx` for the composer's round enhancer (chip) buttons and send icon, used by the message input and thread reply. */
+/** Shared `sx` for the composer's round enhancer (chip) buttons and send button, used by the message box and thread reply. */
 export const chipButtonSx = {
-  padding: '6px',
-  fontSize: '0.875rem',
-  color: 'var(--nx-chip-btn-fg)',
-  backgroundColor: 'var(--nx-chip-btn-bg)',
+  width: { xs: 38, sm: 36 },
+  height: { xs: 38, sm: 36 },
+  flexShrink: 0,
+  fontSize: 17,
+  fontWeight: 600,
+  color: 'var(--nx-composer-chip-fg)',
+  backgroundColor: 'var(--nx-composer-chip-bg)',
   border: 'var(--nx-chip-btn-border)',
-  borderRadius: '50%',
-  width: '32px',
-  height: '32px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  '&:hover': {
-    color: 'var(--nx-chip-btn-hover-fg)',
-    backgroundColor: 'var(--nx-chip-btn-hover-bg)',
-  },
+  '&:hover': { color: 'var(--nx-composer-chip-hover-fg)', backgroundColor: 'var(--nx-composer-chip-hover-bg)' },
 };
 
-export const sendIconSx = {
+export const sendButtonSx = {
+  width: { xs: 38, sm: 36 },
+  height: { xs: 38, sm: 36 },
+  flexShrink: 0,
   color: 'var(--nx-send-fg)',
-  backgroundColor: 'var(--nx-send-bg)',
-  borderRadius: '50%',
-  padding: '4px',
-  transform: 'rotate(-45deg)',
+  backgroundColor: 'var(--nx-composer-send-bg)',
+  '&:hover': { backgroundColor: 'var(--nx-composer-send-hover-bg)' },
+  '&.Mui-disabled': { color: 'var(--nx-send-fg)', backgroundColor: 'var(--nx-composer-send-bg)', opacity: 0.5 },
 };

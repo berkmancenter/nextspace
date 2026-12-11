@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { AssistantChatPanel } from '../../components/AssistantChatPanel';
 import { describeCatchUpRequest } from '../../utils/catchUp';
 import { PseudonymousMessage } from '../../types.internal';
+import { clearMatchMedia, mockMatchMedia } from '../../test-utils/matchMedia';
 
 // Mock message components. A module can only be mocked once per test file — later jest.mock
 // calls for this same path inside individual tests are silently ineffective — so this top-level
@@ -83,8 +84,29 @@ jest.mock('../../components/MessageFeedback', () => ({
 
 // Mock MessageInput component
 jest.mock('../../components/MessageInput', () => ({
-  MessageInput: ({ onSendMessage, waitingForResponse, focusOnMount, focusRequest }: any) => (
-    <div data-testid="message-input" data-focus-on-mount={!!focusOnMount} data-focus-request={focusRequest ?? 0}>
+  MessageInput: ({
+    onSendMessage,
+    waitingForResponse,
+    focusOnMount,
+    focusRequest,
+    label,
+    placeholder,
+    phonePlaceholder,
+    catchUp,
+  }: any) => (
+    <div
+      data-testid="message-input"
+      data-focus-on-mount={!!focusOnMount}
+      data-focus-request={focusRequest ?? 0}
+      data-label={label}
+      data-placeholder={placeholder}
+      data-phone-placeholder={phonePlaceholder}
+    >
+      {catchUp && (
+        <button type="button" onClick={catchUp.onCatchUp} aria-disabled={catchUp.sent}>
+          Catch me up
+        </button>
+      )}
       <input
         data-testid="message-input-field"
         placeholder="Write a Comment"
@@ -134,10 +156,49 @@ describe('AssistantChatPanel', () => {
     expect(screen.queryByTestId('assistant-message')).not.toBeInTheDocument();
   });
 
+  describe('Catch me up', () => {
+    it('offers Catch me up beside the message box when the page passes it', async () => {
+      const onCatchUp = jest.fn();
+      render(<AssistantChatPanel {...baseProps} catchUp={{ onCatchUp, sent: false }} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Catch me up' }));
+
+      expect(screen.getByTestId('message-input')).toContainElement(screen.getByRole('button', { name: 'Catch me up' }));
+      expect(onCatchUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves Catch me up out when the page does not pass it', () => {
+      render(<AssistantChatPanel {...baseProps} />);
+
+      expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('names the message box after the bot and uses the same words as its placeholder', () => {
+    render(<AssistantChatPanel {...baseProps} botName="Ada" />);
+
+    const box = screen.getByTestId('message-input');
+    expect(box).toHaveAttribute('data-label', 'Message Ada');
+    expect(box).toHaveAttribute('data-placeholder', 'Message Ada');
+    expect(box).not.toHaveAttribute('data-phone-placeholder');
+  });
+
   it('asks the message box to take focus when the panel opens for a keyboard user', () => {
     render(<AssistantChatPanel {...baseProps} focusInputOnMount />);
 
     expect(screen.getByTestId('message-input')).toHaveAttribute('data-focus-on-mount', 'true');
+  });
+
+  describe('on a touch screen', () => {
+    afterEach(clearMatchMedia);
+
+    it('focuses the heading instead, so the on-screen keyboard stays down', () => {
+      mockMatchMedia((query) => query === '(pointer: coarse)');
+      render(<AssistantChatPanel {...baseProps} focusInputOnMount />);
+
+      expect(screen.getByTestId('message-input')).toHaveAttribute('data-focus-on-mount', 'false');
+      expect(screen.getByRole('heading', { name: /Welcome to/ })).toHaveFocus();
+    });
   });
 
   it('shows a notice above the messages, outside the live message list', () => {

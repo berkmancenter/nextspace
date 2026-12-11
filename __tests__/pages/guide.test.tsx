@@ -249,6 +249,33 @@ describe('GuidePage', () => {
     await waitFor(() => expect(screen.getByText('Collective Voice')).toBeInTheDocument());
   });
 
+  describe('Unpacker', () => {
+    const unpacker = (enabled: boolean) => ({
+      name: 'unpacker',
+      label: 'Unpacker',
+      category: 'assistant',
+      userControlled: false,
+      default: false,
+      enabled,
+      agents: [],
+      description: 'Lets participants ask the assistant to explain what the speaker just said in plain language.',
+    });
+
+    it('lists the Unpacker when the event turns it on', async () => {
+      resolveWith({ ...GUIDE_RESPONSE, features: [...GUIDE_RESPONSE.features, unpacker(true)] });
+      render(<GuidePage />);
+      await waitFor(() => expect(screen.getByText('Unpacker')).toBeInTheDocument());
+    });
+
+    it('lists the Unpacker grayed out, with the caveat, when the event has it off', async () => {
+      resolveWith({ ...GUIDE_RESPONSE, features: [...GUIDE_RESPONSE.features, unpacker(false)] });
+      render(<GuidePage />);
+      await waitFor(() => expect(screen.getByText('Unpacker')).toBeInTheDocument());
+      expect(screen.getByText('Unpacker').closest('[aria-disabled]')).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByText(/feature availability varies by event/i)).toBeInTheDocument();
+    });
+  });
+
   it('renders an enabled user-controlled feature in the Preferences section', async () => {
     resolveWith(GUIDE_RESPONSE);
     render(<GuidePage />);

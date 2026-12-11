@@ -2864,57 +2864,13 @@ describe('Transcript', () => {
     });
 
     describe('Catch me up', () => {
-      const header = () => screen.getByRole('heading', { name: 'LIVE TRANSCRIPT' }).closest('div.flex-shrink-0')!;
+      it('leaves Catch me up out of the header, since it sits beside the message box', () => {
+        render(
+          <Transcript {...baseProps} unpack={{ catchUpAnswer: { id: 'summary-1', refusal: null, earlierSpeech: false } }} />,
+        );
 
-      it('sits in the header and asks for a catch-up when pressed', async () => {
-        const onCatchUp = jest.fn();
-        render(<Transcript {...baseProps} unpack={{ catchUp: { onCatchUp, sent: false } }} />);
-
-        const button = screen.getByRole('button', { name: 'Catch me up' });
-        await userEvent.click(button);
-
-        expect(header()).toContainElement(button);
-        expect(onCatchUp).toHaveBeenCalledTimes(1);
-      });
-
-      it('explains what Catch me up does on hover and on keyboard focus, without renaming the button', async () => {
-        const helpText = 'A short summary of the last 60 seconds, in your Private Chat. Only you see it.';
-        render(<Transcript {...baseProps} unpack={{ catchUp: { onCatchUp: jest.fn(), sent: false } }} />);
-        const button = screen.getByRole('button', { name: 'Catch me up' });
-
-        await userEvent.hover(button);
-        expect(await screen.findByRole('tooltip')).toHaveTextContent(helpText);
-        expect(button).toHaveAccessibleDescription(helpText);
-
-        await userEvent.unhover(button);
-        await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
-        for (let presses = 0; presses < 5 && document.activeElement !== button; presses++) await userEvent.tab();
-        expect(button).toHaveFocus();
-        expect(await screen.findByRole('tooltip')).toHaveTextContent(helpText);
-      });
-
-      it('says the catch-up was sent and stays focusable but inert until Private Chat is opened', async () => {
-        const onCatchUp = jest.fn();
-        render(<Transcript {...baseProps} unpack={{ catchUp: { onCatchUp, sent: true } }} />);
-        const button = screen.getByRole('button', { name: 'Sent to Private Chat' });
-
-        button.focus();
-        await userEvent.click(button);
-
-        expect(button).toHaveAttribute('aria-disabled', 'true');
-        expect(button).toHaveFocus();
-        expect(onCatchUp).not.toHaveBeenCalled();
-      });
-
-      it('stays inert while the assistant is answering something else', async () => {
-        const onCatchUp = jest.fn();
-        render(<Transcript {...baseProps} unpack={{ catchUp: { onCatchUp, sent: false, waiting: true } }} />);
-        const button = screen.getByRole('button', { name: 'Catch me up' });
-
-        await userEvent.click(button);
-
-        expect(button).toHaveAttribute('aria-disabled', 'true');
-        expect(onCatchUp).not.toHaveBeenCalled();
+        expect(screen.getByText('Your catch-up is ready in Private Chat')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^(Catch me up|Sent to Private Chat)$/ })).not.toBeInTheDocument();
       });
 
       it('says the catch-up is ready and opens Private Chat from the banner', async () => {
@@ -2924,11 +2880,7 @@ describe('Transcript', () => {
             {...baseProps}
             unpack={{
               onOpenPrivateChat,
-              catchUp: {
-                onCatchUp: jest.fn(),
-                sent: true,
-                unreadAnswer: { id: 'summary-1', refusal: null, earlierSpeech: false },
-              },
+              catchUpAnswer: { id: 'summary-1', refusal: null, earlierSpeech: false },
             }}
           />,
         );
@@ -2944,11 +2896,7 @@ describe('Transcript', () => {
           <Transcript
             {...baseProps}
             unpack={{
-              catchUp: {
-                onCatchUp: jest.fn(),
-                sent: true,
-                unreadAnswer: { id: 'summary-1', refusal: null, earlierSpeech: true },
-              },
+              catchUpAnswer: { id: 'summary-1', refusal: null, earlierSpeech: true },
             }}
           />,
         );
@@ -2963,11 +2911,7 @@ describe('Transcript', () => {
           <Transcript
             {...baseProps}
             unpack={{
-              catchUp: {
-                onCatchUp: jest.fn(),
-                sent: true,
-                unreadAnswer: { id: 'refusal-1', refusal: 'Nothing to catch up on yet.', earlierSpeech: false },
-              },
+              catchUpAnswer: { id: 'refusal-1', refusal: 'Nothing to catch up on yet.', earlierSpeech: false },
             }}
           />,
         );
@@ -2976,19 +2920,16 @@ describe('Transcript', () => {
         expect(screen.getByText('Nothing to catch up on yet.')).toBeInTheDocument();
       });
 
-      it('shows no button when the page gives no catch-up handler', () => {
+      it('shows no banner before a catch-up answer arrives', () => {
         render(<Transcript {...baseProps} unpack={{}} />);
 
-        expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
+        expect(screen.queryByText('Your catch-up is ready in Private Chat')).not.toBeInTheDocument();
       });
     });
 
     it.each([
       ['the Unpacker is off', {}],
-      [
-        'the transcript is on the presentation screen',
-        { unpack: { catchUp: { onCatchUp: jest.fn(), sent: false } }, presentation: true },
-      ],
+      ['the transcript is on the presentation screen', { unpack: {}, presentation: true }],
     ])('offers nothing when %s', async (_case, props) => {
       render(<Transcript {...baseProps} {...props} />);
       const chunk = (await screen.findByText(unpackMessages[0].body)).closest('[data-message-id]')!;

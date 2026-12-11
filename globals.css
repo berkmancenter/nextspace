@@ -97,7 +97,12 @@
   --nx-feedback-hover-fg: white;
   --nx-feedback-disabled-fg: rgb(0 0 0 / 0.38);
   --nx-feedback-disabled-border: rgb(0 0 0 / 0.26);
-  --nx-composer-header-bg: #f1d2d6;
+  --nx-composer-chip-fg: #312e81;
+  --nx-composer-chip-bg: #eef0ff;
+  --nx-composer-chip-hover-fg: #312e81;
+  --nx-composer-chip-hover-bg: #e0e7ff;
+  --nx-composer-send-bg: #4845d2;
+  --nx-composer-send-hover-bg: #3b38b8;
   --nx-chip-btn-fg: #374151;
   --nx-chip-btn-bg: #e5e7eb;
   --nx-chip-btn-border: 0 solid transparent;
@@ -208,7 +213,12 @@ html[data-presenter-theme='dark'] {
   --nx-feedback-hover-fg: var(--nx-on-primary-button);
   --nx-feedback-disabled-fg: var(--nx-text-secondary);
   --nx-feedback-disabled-border: var(--nx-border-strong);
-  --nx-composer-header-bg: var(--nx-surface-raised);
+  --nx-composer-chip-fg: var(--nx-chip-btn-fg);
+  --nx-composer-chip-bg: var(--nx-chip-btn-bg);
+  --nx-composer-chip-hover-fg: var(--nx-chip-btn-hover-fg);
+  --nx-composer-chip-hover-bg: var(--nx-chip-btn-hover-bg);
+  --nx-composer-send-bg: var(--nx-send-bg);
+  --nx-composer-send-hover-bg: var(--nx-button-contained-hover-bg);
   --nx-chip-btn-fg: var(--nx-text-primary);
   --nx-chip-btn-bg: var(--nx-surface-active);
   --nx-chip-btn-border: 1.5px solid var(--nx-border-interactive);

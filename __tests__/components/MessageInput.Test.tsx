@@ -1,8 +1,10 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import { MessageInput } from '../../components/MessageInput';
 import { SlashCommand, createSlashCommandEnhancer } from '../../components/enhancers/slashCommandEnhancer';
+import { clearMatchMedia, mockMatchMedia } from '../../test-utils/matchMedia';
 
 // Mock scrollIntoView (not available in jsdom)
 Element.prototype.scrollIntoView = jest.fn();
@@ -27,6 +29,7 @@ describe('MessageInput Component', () => {
 
   const defaultProps = {
     pseudonym: 'TestUser',
+    label: 'Message Berkie',
     enhancers: [createSlashCommandEnhancer(mockSlashCommands)],
     onSendMessage: mockOnSendMessage,
     waitingForResponse: false,
@@ -111,13 +114,66 @@ describe('MessageInput Component', () => {
       );
 
       expect(screen.getByText('Asking about: Precedent')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Enter your message here')).toHaveAccessibleDescription('Asking about: Precedent');
+      expect(screen.getByPlaceholderText('Enter your message here')).toHaveAccessibleDescription(
+        'Writing as TestUser Asking about: Precedent',
+      );
     });
 
-    it('gives the message box no description outside a mode', () => {
+    it('names the message box after the chat and describes it with the pseudonym', () => {
+      render(<MessageInput {...defaultProps} label="Message the group" />);
+
+      const input = screen.getByRole('textbox', { name: 'Message the group' });
+      expect(input).toHaveAccessibleDescription('Writing as TestUser');
+      expect(screen.getByText('Message the group').tagName).toBe('LABEL');
+    });
+
+    it('shows the placeholder it is given', () => {
+      render(<MessageInput {...defaultProps} placeholder="Message all" />);
+
+      expect(screen.getByRole('textbox', { name: 'Message Berkie' })).toHaveAttribute('placeholder', 'Message all');
+    });
+
+    describe('on a phone-width screen', () => {
+      afterEach(clearMatchMedia);
+
+      it('shows the phone placeholder below 640 pixels, where the layout switches to its phone spacing', () => {
+        mockMatchMedia((query) => query === '(max-width: 639.98px)');
+        render(<MessageInput {...defaultProps} placeholder="Message all, or @Berkie" phonePlaceholder="Message all" />);
+
+        expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Message all');
+      });
+
+      it('keeps the wide placeholder at 640 pixels and up', () => {
+        mockMatchMedia(() => false);
+        render(<MessageInput {...defaultProps} placeholder="Message all, or @Berkie" phonePlaceholder="Message all" />);
+
+        expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Message all, or @Berkie');
+      });
+    });
+
+    it('keeps the send button beside the text field, in the same box', () => {
       render(<MessageInput {...defaultProps} />);
 
-      expect(screen.getByPlaceholderText('Enter your message here')).not.toHaveAttribute('aria-describedby');
+      expect(screen.getByRole('textbox').parentElement).toContainElement(screen.getByLabelText('send message'));
+    });
+
+    it('has no accessibility violations', async () => {
+      const { container } = render(<MessageInput {...defaultProps} />);
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('has no accessibility violations in a mode on the presentation screen', async () => {
+      const { container } = render(
+        <MessageInput
+          {...defaultProps}
+          controlledMode={{ prefix: '/poll', icon: null, label: 'Poll' }}
+          onHide={jest.fn()}
+          shownOnScreen
+        />,
+      );
+
+      expect(await axe(container)).toHaveNoViolations();
     });
 
     it('has no Hide button outside the presentation view', () => {
@@ -130,6 +186,90 @@ describe('MessageInput Component', () => {
       const { container } = render(<MessageInput {...defaultProps} pseudonym={null} />);
 
       expect(container.firstChild).toBeNull();
+    });
+  });
+
+  describe('Catch me up', () => {
+    const helpText = 'A short summary of the last 60 seconds, in your Private Chat. Only you see it.';
+
+    it('shows no Catch me up button unless the chat offers one', () => {
+      render(<MessageInput {...defaultProps} />);
+
+      expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
+    });
+
+    it('sits beside the rounded box, outside it, and asks for a catch-up when pressed', async () => {
+      const onCatchUp = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: false }} />);
+
+      const button = screen.getByRole('button', { name: 'Catch me up' });
+      await userEvent.click(button);
+
+      const pill = screen.getByRole('textbox').parentElement!;
+      expect(pill).not.toContainElement(button);
+      expect(pill.parentElement).toContainElement(button);
+      expect(onCatchUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('explains what Catch me up does on hover and on keyboard focus, without renaming the button', async () => {
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: false }} />);
+      const button = screen.getByRole('button', { name: 'Catch me up' });
+
+      await userEvent.hover(button);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(helpText);
+      expect(button).toHaveAccessibleDescription(helpText);
+
+      await userEvent.unhover(button);
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+      button.focus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(helpText);
+    });
+
+    it('says the catch-up was sent and stays focusable but inert', async () => {
+      const onCatchUp = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: true }} />);
+      const button = screen.getByRole('button', { name: 'Sent to Private Chat' });
+
+      button.focus();
+      await userEvent.click(button);
+
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveFocus();
+      expect(onCatchUp).not.toHaveBeenCalled();
+    });
+
+    it('opens Private Chat instead, once sent, when the chat it sits in is not Private Chat', async () => {
+      const onCatchUp = jest.fn();
+      const onViewSent = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: true, onViewSent }} />);
+      const button = screen.getByRole('button', { name: 'Sent to Private Chat' });
+
+      await userEvent.click(button);
+
+      expect(button).not.toHaveAttribute('aria-disabled', 'true');
+      expect(onViewSent).toHaveBeenCalledTimes(1);
+      expect(onCatchUp).not.toHaveBeenCalled();
+    });
+
+    it('stays inert while the assistant is answering something else', async () => {
+      const onCatchUp = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: false, waiting: true }} />);
+      const button = screen.getByRole('button', { name: 'Catch me up' });
+
+      await userEvent.click(button);
+
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(onCatchUp).not.toHaveBeenCalled();
+    });
+
+    it('has no accessibility violations, before and after a press', async () => {
+      const { container, rerender } = render(
+        <MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: false }} />,
+      );
+      expect(await axe(container)).toHaveNoViolations();
+
+      rerender(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: true }} />);
+      expect(await axe(container)).toHaveNoViolations();
     });
   });
 

@@ -11,7 +11,7 @@ import { PRESENTATION_TEXT } from '../utils/presentationText';
 import { isReadersMessage } from './ThreadedMessage';
 import { HiddenMessagePlaceholder, isHiddenStub } from './HiddenMessagePlaceholder';
 import { MessageModeration, ModerationControls } from './ModerationControls';
-import { chipButtonSx, sendIconSx } from './inputButtonStyles';
+import { chipButtonSx, sendButtonSx } from './inputButtonStyles';
 
 interface ThreadPanelProps {
   parentMessage: PseudonymousMessage;
@@ -461,9 +461,9 @@ export const ThreadPanel: FC<ThreadPanelProps> = ({
                   }}
                   disabled={!replyText.trim()}
                   aria-label="Send reply"
-                  sx={{ padding: 0 }}
+                  sx={sendButtonSx}
                 >
-                  <Send sx={{ ...sendIconSx, opacity: replyText.trim() ? 1 : 0.5, fontSize: 20 }} />
+                  <Send sx={{ fontSize: 18 }} />
                 </IconButton>
               </div>
             </div>
