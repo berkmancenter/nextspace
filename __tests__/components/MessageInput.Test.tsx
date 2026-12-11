@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MessageInput } from '../../components/MessageInput';
@@ -169,6 +169,91 @@ describe('MessageInput Component', () => {
       const { container } = render(<MessageInput {...defaultProps} pseudonym={null} />);
 
       expect(container.firstChild).toBeNull();
+    });
+  });
+
+  describe('Catch me up', () => {
+    const helpText = 'A short summary of the last 60 seconds, in your Private Chat. Only you see it.';
+
+    it('shows no Catch me up button unless the chat offers one', () => {
+      render(<MessageInput {...defaultProps} />);
+
+      expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
+    });
+
+    it('sits beside the rounded box, outside it, and asks for a catch-up when pressed', async () => {
+      const onCatchUp = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: false }} />);
+
+      const button = screen.getByRole('button', { name: 'Catch me up' });
+      await userEvent.click(button);
+
+      const pill = screen.getByRole('textbox').parentElement!;
+      expect(pill).not.toContainElement(button);
+      expect(pill.parentElement).toContainElement(button);
+      expect(onCatchUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('explains what Catch me up does on hover and on keyboard focus, without renaming the button', async () => {
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: false }} />);
+      const button = screen.getByRole('button', { name: 'Catch me up' });
+
+      await userEvent.hover(button);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(helpText);
+      expect(button).toHaveAccessibleDescription(helpText);
+
+      await userEvent.unhover(button);
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+      button.focus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(helpText);
+    });
+
+    it('says the catch-up was sent and stays focusable but inert', async () => {
+      const onCatchUp = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: true }} />);
+      const button = screen.getByRole('button', { name: 'Sent to Private Chat' });
+
+      button.focus();
+      await userEvent.click(button);
+
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveFocus();
+      expect(onCatchUp).not.toHaveBeenCalled();
+    });
+
+    it('shortens the sent label to "Sent" on phones but keeps the full name for screen readers', () => {
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: true }} />);
+
+      const button = screen.getByRole('button', { name: 'Sent to Private Chat' });
+      expect(within(button).getByText('Sent')).toHaveClass('sm:hidden');
+      expect(within(button).getByText('Sent to Private Chat')).toHaveClass('hidden', 'sm:inline');
+    });
+
+    it('stays inert while the assistant is answering something else', async () => {
+      const onCatchUp = jest.fn();
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp, sent: false, waiting: true }} />);
+      const button = screen.getByRole('button', { name: 'Catch me up' });
+
+      await userEvent.click(button);
+
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(onCatchUp).not.toHaveBeenCalled();
+    });
+
+    it('is at least 44 pixels tall for touch', () => {
+      render(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: false }} />);
+
+      expect(screen.getByRole('button', { name: 'Catch me up' })).toHaveClass('h-11');
+    });
+
+    it('has no accessibility violations, before and after a press', async () => {
+      const { container, rerender } = render(
+        <MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: false }} />,
+      );
+      expect(await axe(container)).toHaveNoViolations();
+
+      rerender(<MessageInput {...defaultProps} catchUp={{ onCatchUp: jest.fn(), sent: true }} />);
+      expect(await axe(container)).toHaveNoViolations();
     });
   });
 

@@ -4969,22 +4969,63 @@ describe('EventAssistantRoom', () => {
       expect(announcement.closest('[role="status"]')).not.toBeNull();
     });
 
-    it('shows Catch me up in the transcript header, not in Private Chat', async () => {
+    const transcriptHeader = () =>
+      screen.getByRole('heading', { name: 'LIVE TRANSCRIPT' }).closest('div.flex-shrink-0') as HTMLElement;
+    const messageBoxRow = (name: string) => screen.getByRole('textbox', { name }).parentElement!.parentElement!;
+
+    it('shows Catch me up beside the Private Chat message box, not in the transcript header', async () => {
       mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
       await openPrivateChat();
 
       const button = await screen.findByRole('button', { name: 'Catch me up' });
 
-      expect(screen.getByRole('heading', { name: 'LIVE TRANSCRIPT' }).closest('div.flex-shrink-0')).toContainElement(button);
+      expect(messageBoxRow('Message Berkie')).toContainElement(button);
+      expect(transcriptHeader()).not.toContainElement(button);
     });
 
-    describe('when Private Chat is not open', () => {
+    it('shows Catch me up beside the Group Chat message box, not in the transcript header', async () => {
+      mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
+      await act(async () => {
+        render(<EventAssistantRoom authType={'guest'} />);
+      });
+
+      const button = await screen.findByRole('button', { name: 'Catch me up' });
+
+      expect(messageBoxRow('Message the group')).toContainElement(button);
+      expect(transcriptHeader()).not.toContainElement(button);
+    });
+
+    it('opens Private Chat, with focus in its message box, when Catch me up is pressed in Group Chat', async () => {
+      mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
+      await act(async () => {
+        render(<EventAssistantRoom authType={'guest'} />);
+      });
+      await screen.findByText('Second passage');
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
+
+      expect(await screen.findByRole('textbox', { name: 'Message Berkie' })).toHaveFocus();
+      expect(screen.queryByRole('textbox', { name: 'Message the group' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Sent to Private Chat' })).toHaveAttribute('aria-disabled', 'true');
+      await waitFor(() =>
+        expect(SendData).toHaveBeenCalledWith(
+          'messages',
+          expect.objectContaining({
+            body: expect.objectContaining({ type: 'unpack_request', chunkIds: ['chunk-1', 'chunk-2'] }),
+            channels: [{ name: 'direct-user-123-agent-123' }],
+          }),
+        ),
+      );
+    });
+
+    describe('when the participant leaves Private Chat before the answer arrives', () => {
       const askFromGroupChat = async () => {
         mockConversationWithFeatures([{ name: 'unpacker', enabled: true }], { transcript: transcriptChunks });
         await openPrivateChat();
-        await userEvent.click(screen.getAllByLabelText('Group Chat')[0]);
         await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
         await screen.findByRole('button', { name: 'Sent to Private Chat' });
+        await userEvent.click(screen.getAllByLabelText('Group Chat')[0]);
+        await screen.findByRole('textbox', { name: 'Message the group' });
       };
 
       it('says the catch-up was sent, then that it is ready, and opens Private Chat from the banner', async () => {

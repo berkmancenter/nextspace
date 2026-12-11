@@ -1,7 +1,7 @@
 import { FC, useState, useRef, KeyboardEvent, ChangeEvent, useEffect, useCallback, useId } from 'react';
-import { IconButton, Popover, Typography } from '@mui/material';
-import { Send, Close, InfoOutlined, KeyboardArrowDown } from '@mui/icons-material';
-import { ControlledInputConfig } from '../types.internal';
+import { IconButton, Popover, Tooltip, Typography } from '@mui/material';
+import { Send, Close, InfoOutlined, KeyboardArrowDown, Check, History } from '@mui/icons-material';
+import { CatchUpControl, ControlledInputConfig } from '../types.internal';
 import { ActiveEnhancerState, InputEnhancer } from '../types/inputEnhancer';
 import { GenericEnhancerMenu } from './GenericEnhancerMenu';
 
@@ -58,6 +58,8 @@ interface MessageInputProps {
   focusOnMount?: boolean;
   /** Takes keyboard focus each time this number changes after mounting. */
   focusRequest?: number;
+  /** Shows Catch me up beside the message box. */
+  catchUp?: CatchUpControl;
 }
 
 export const MessageInput: FC<MessageInputProps> = ({
@@ -77,6 +79,7 @@ export const MessageInput: FC<MessageInputProps> = ({
   shownOnScreen = false,
   focusOnMount = false,
   focusRequest = 0,
+  catchUp,
 }) => {
   const [internalValue, setInternalValue] = useState('');
   const isControlled = inputValue !== undefined && onInputChange !== undefined;
@@ -380,6 +383,7 @@ export const MessageInput: FC<MessageInputProps> = ({
               <Send sx={{ fontSize: 18 }} />
             </IconButton>
           </div>
+          {catchUp && <CatchUpButton catchUp={catchUp} />}
         </div>
 
         {activeEnhancer && (
@@ -395,5 +399,42 @@ export const MessageInput: FC<MessageInputProps> = ({
         )}
       </div>
     </div>
+  );
+};
+
+const CATCH_UP_HELP_TEXT = 'A short summary of the last 60 seconds, in your Private Chat. Only you see it.';
+
+const CatchUpButton = ({ catchUp }: { catchUp: CatchUpControl }) => {
+  const inert = catchUp.sent || !!catchUp.waiting;
+  return (
+    // describeChild keeps "Catch me up" as the button's name; otherwise the tooltip text replaces it.
+    <Tooltip title={CATCH_UP_HELP_TEXT} describeChild arrow>
+      <button
+        type="button"
+        aria-disabled={inert}
+        // Phones show only "Sent", so the full words stay in the name for screen readers.
+        aria-label={catchUp.sent ? 'Sent to Private Chat' : undefined}
+        onClick={() => !inert && catchUp.onCatchUp()}
+        className={`flex h-11 flex-shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full border px-3 text-[13px] sm:gap-1.5 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-[#4845D2] ${
+          catchUp.sent
+            ? 'border-[#A5B4FC] bg-[#A5B4FC] font-bold text-[#200434] dark:border-nx-border-interactive dark:bg-nx-border-interactive dark:text-nx-base'
+            : `border-[#C7D2FE] bg-[#EDE9FE] font-semibold text-[#312E81] dark:border-nx-border-interactive dark:bg-nx-active dark:text-nx-text ${inert ? 'opacity-60' : 'hover:bg-[#E0E7FF]'}`
+        } ${inert ? 'cursor-default' : 'cursor-pointer'}`}
+      >
+        {catchUp.sent ? (
+          <Check sx={{ fontSize: { xs: 16, sm: 17 } }} aria-hidden="true" />
+        ) : (
+          <History sx={{ fontSize: { xs: 16, sm: 17 } }} aria-hidden="true" />
+        )}
+        {catchUp.sent ? (
+          <>
+            <span className="sm:hidden">Sent</span>
+            <span className="hidden sm:inline">Sent to Private Chat</span>
+          </>
+        ) : (
+          'Catch me up'
+        )}
+      </button>
+    </Tooltip>
   );
 };

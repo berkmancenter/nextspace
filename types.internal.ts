@@ -753,14 +753,13 @@ export interface CatchUpNotice {
   earlierSpeech: boolean;
 }
 
-/** What the transcript panel needs to show Catch me up in its header. */
-export interface TranscriptCatchUp {
+/** What a message box needs to show Catch me up beside it. */
+export interface CatchUpControl {
   onCatchUp: () => void;
   /** A catch-up is on its way to Private Chat, or its answer is waiting there unseen. */
   sent: boolean;
   /** The assistant is answering something else, so a new catch-up has to wait. */
   waiting?: boolean;
-  unreadAnswer?: CatchUpNotice | null;
 }
 
 /**

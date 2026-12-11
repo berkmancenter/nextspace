@@ -83,7 +83,7 @@ jest.mock('../../components/MessageFeedback', () => ({
 
 // Mock MessageInput component
 jest.mock('../../components/MessageInput', () => ({
-  MessageInput: ({ onSendMessage, waitingForResponse, focusOnMount, focusRequest, label, placeholder }: any) => (
+  MessageInput: ({ onSendMessage, waitingForResponse, focusOnMount, focusRequest, label, placeholder, catchUp }: any) => (
     <div
       data-testid="message-input"
       data-focus-on-mount={!!focusOnMount}
@@ -91,6 +91,11 @@ jest.mock('../../components/MessageInput', () => ({
       data-label={label}
       data-placeholder={placeholder}
     >
+      {catchUp && (
+        <button type="button" onClick={catchUp.onCatchUp} aria-disabled={catchUp.sent}>
+          Catch me up
+        </button>
+      )}
       <input
         data-testid="message-input-field"
         placeholder="Write a Comment"
@@ -152,6 +157,24 @@ describe('AssistantChatPanel', () => {
 
     expect(screen.getByTestId('message-input')).toBeInTheDocument();
     expect(screen.queryByTestId('assistant-message')).not.toBeInTheDocument();
+  });
+
+  describe('Catch me up', () => {
+    it('offers Catch me up beside the message box when the page passes it', async () => {
+      const onCatchUp = jest.fn();
+      render(<AssistantChatPanel {...baseProps} catchUp={{ onCatchUp, sent: false }} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Catch me up' }));
+
+      expect(screen.getByTestId('message-input')).toContainElement(screen.getByRole('button', { name: 'Catch me up' }));
+      expect(onCatchUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves Catch me up out when the page does not pass it', () => {
+      render(<AssistantChatPanel {...baseProps} />);
+
+      expect(screen.queryByRole('button', { name: 'Catch me up' })).not.toBeInTheDocument();
+    });
   });
 
   describe('message box copy', () => {

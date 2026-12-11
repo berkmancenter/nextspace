@@ -7,7 +7,7 @@ import { ThreadedMessage } from './ThreadedMessage';
 import { ThreadPanel } from './ThreadPanel';
 import type { MessageModeration } from './ModerationControls';
 import { UserMessage } from './messages/UserMessage';
-import { PseudonymousMessage, ControlledInputConfig, FeedbackConfig } from '../types.internal';
+import { PseudonymousMessage, ControlledInputConfig, FeedbackConfig, CatchUpControl } from '../types.internal';
 import { getAvatarStyle, getAssistantAvatarStyle } from '../utils/avatarUtils';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { useOpenThread } from '../hooks/useOpenThread';
@@ -126,6 +126,8 @@ interface GroupChatPanelProps {
   eventName?: string;
   /** The name of the bot, if applicable */
   botName?: string;
+  /** Shows Catch me up beside the message box. */
+  catchUp?: CatchUpControl;
   /** The current value of the input in controlled mode */
   inputValue?: string;
   /** Configuration for controlled input mode */
@@ -168,6 +170,7 @@ export const GroupChatPanel = memo(function GroupChatPanel({
   pseudonymFunFact,
   eventName,
   botName = 'Berkie',
+  catchUp,
   inputValue,
   controlledMode,
   feedbackConfig,
@@ -590,6 +593,7 @@ export const GroupChatPanel = memo(function GroupChatPanel({
                 disableWhileWaiting={false}
                 onHide={presentation ? () => toggleComposer(true) : undefined}
                 shownOnScreen={presentation}
+                catchUp={catchUp}
               />
             )}
           </div>

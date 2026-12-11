@@ -18,6 +18,7 @@ import {
   TranscriptPassageRef,
   UnpackExplanation,
   UnpackShareOutcome,
+  CatchUpControl,
 } from '../types.internal';
 import { getAvatarStyle, getAssistantAvatarStyle } from '../utils/avatarUtils';
 import { useAutoScroll } from '../hooks/useAutoScroll';
@@ -59,6 +60,8 @@ interface AssistantChatPanelProps {
   inactive?: boolean;
   /** Called with no argument for a fresh catch-up, or with the failed request to resend it. */
   onCatchUp?: (retryOf?: UnpackRequestBody) => void;
+  /** Shows Catch me up beside the message box. */
+  catchUp?: CatchUpControl;
   /**
    * Looked up by ID to list the passages in a catch-up request. Leave out when the page has no
    * transcript loaded: Try again is then hidden for a typed catch-up, which needs passages to pick.
@@ -102,6 +105,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
   onMarkAsRead,
   inactive = false,
   onCatchUp,
+  catchUp,
   transcriptChunks,
   focusInputOnMount = false,
   onShareUnpackToGroupChat,
@@ -606,6 +610,7 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
                   onInputChange={onInputChange}
                   focusOnMount={focusInputOnMount}
                   focusRequest={inputFocusRequest}
+                  catchUp={catchUp}
                 />
               )}
             </>

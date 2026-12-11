@@ -9,6 +9,7 @@ import { SlashCommand } from '../components/enhancers/slashCommandEnhancer';
 import { Api, RetrieveData, SendData, emitWithTokenRefresh, buildDirectChannels } from '../utils';
 import { components } from '../types';
 import {
+  CatchUpControl,
   CatchUpNotice,
   ControlledInputConfig,
   PseudonymousMessage,
@@ -751,6 +752,22 @@ export function EventAssistantRoom({
     if (!sent) setCatchUpPending(false);
   });
 
+  const catchUpSent = catchUpPending || catchUpAnnouncement !== null;
+  const catchUpFromPrivateChat = useStableCallback(() => catchUp());
+  // The summary lands in Private Chat, so Group Chat's button takes the participant there.
+  const catchUpFromGroupChat = useStableCallback(() => {
+    catchUp();
+    openPrivateChatFromUnpacker();
+  });
+  const privateChatCatchUp = useMemo<CatchUpControl | undefined>(
+    () => (catchUpReady ? { onCatchUp: catchUpFromPrivateChat, sent: catchUpSent, waiting: waitingForResponse } : undefined),
+    [catchUpReady, catchUpFromPrivateChat, catchUpSent, waitingForResponse],
+  );
+  const groupChatCatchUp = useMemo<CatchUpControl | undefined>(
+    () => (catchUpReady ? { onCatchUp: catchUpFromGroupChat, sent: catchUpSent, waiting: waitingForResponse } : undefined),
+    [catchUpReady, catchUpFromGroupChat, catchUpSent, waitingForResponse],
+  );
+
   const enterControlledMode = useCallback((config: ControlledInputConfig) => {
     setControlledMode(config);
   }, []);
@@ -968,14 +985,7 @@ export function EventAssistantRoom({
                             onSent: handleUnpackSent,
                             onViewInPrivateChat: openPrivateChatCard,
                             confirmIn: activeTab === 'transcript' ? 'privateChat' : 'panel',
-                            catchUp: catchUpReady
-                              ? {
-                                  onCatchUp: () => catchUp(),
-                                  sent: catchUpPending || catchUpAnnouncement !== null,
-                                  waiting: waitingForResponse,
-                                  unreadAnswer: catchUpAnnouncement,
-                                }
-                              : undefined,
+                            catchUpAnswer: catchUpReady ? catchUpAnnouncement : undefined,
                           }
                         : undefined
                     }
@@ -1050,6 +1060,7 @@ export function EventAssistantRoom({
                           eventScheduledTime={groupChatChannelName === 'pregame' ? eventScheduledTime : null}
                           focusMessageId={groupChatFocusMessageId}
                           onFocusMessageHandled={clearGroupChatFocusMessage}
+                          catchUp={groupChatCatchUp}
                         />
                       ) : activeTab === 'resources' ? (
                         <ResourcesPanel
@@ -1081,6 +1092,7 @@ export function EventAssistantRoom({
                           feedbackConfig={assistantFeedbackConfig}
                           inactive={!agentActive || eventStatus !== 'active'}
                           onCatchUp={catchUpReady ? catchUp : undefined}
+                          catchUp={privateChatCatchUp}
                           transcriptChunks={privateChatChunks}
                           focusInputOnMount={focusPrivateChatInput}
                           onShareUnpackToGroupChat={unpackerOn ? shareUnpackCard : undefined}
