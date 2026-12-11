@@ -479,6 +479,24 @@ describe('UnpackPanel', () => {
       expect(await screen.findByText('3 others asked')).toBeInTheDocument();
     });
 
+    it("leaves out the participant's own ask when its card posts after the preview", async () => {
+      respondWithCounts([{ chunkId: 'c1', count: 0, youAsked: false }]);
+      const { rerenderPanel } = renderPanel();
+      await screen.findByText(opening);
+
+      rerenderPanel({ askCounts: { c1: 1 }, ownAskChunkIds: ['c1'] });
+
+      expect(screen.queryByText(/asked$/)).not.toBeInTheDocument();
+    });
+
+    it('still shows the preview when the server sends no counts', async () => {
+      respondWithCounts(undefined as unknown as unknown[]);
+      renderPanel();
+
+      expect(await screen.findByText(opening)).toBeInTheDocument();
+      expect(screen.queryByText(/asked$/)).not.toBeInTheDocument();
+    });
+
     it("isn't shown for a passage the participant already sent", async () => {
       const sentToPrivateChat = { messageId: 'card-1', sentAt: new Date(2025, 9, 17, 10, 52).toISOString() };
       respondWithCounts([{ chunkId: 'c1', count: 3, youAsked: true }], { sentToPrivateChat });

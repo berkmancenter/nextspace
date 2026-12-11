@@ -1032,6 +1032,7 @@ export function Transcript(props: TranscriptProps) {
               onClose={closeUnpack}
               onViewInPrivateChat={props.unpack?.onViewInPrivateChat}
               askCounts={askCounts}
+              ownAskChunkIds={unpackedPassages.flatMap(({ chunkIds }) => chunkIds)}
             />
           )}
         </>

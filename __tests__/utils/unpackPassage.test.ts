@@ -460,6 +460,17 @@ describe('othersAskedCount', () => {
     expect(othersAskedCount([{ chunkId: 'c1', count: 3, youAsked: false }], {})).toBe(3);
   });
 
+  it('leaves the participant out of a chunk their own card covers, even when the preview came before it', () => {
+    const beforeOwnCard = [{ chunkId: 'c1', count: 0, youAsked: false }];
+
+    expect(othersAskedCount(beforeOwnCard, { c1: 1 }, ['c1'])).toBe(0);
+    expect(othersAskedCount(beforeOwnCard, { c1: 3 }, ['c1'])).toBe(2);
+  });
+
+  it('leaves the participant out only once when the preview and their own card both count them', () => {
+    expect(othersAskedCount([{ chunkId: 'c1', count: 3, youAsked: true }], {}, ['c1'])).toBe(2);
+  });
+
   it('takes the higher of the preview count and the live one', () => {
     expect(othersAskedCount([{ chunkId: 'c1', count: 1, youAsked: false }], { c1: 2 })).toBe(2);
     expect(othersAskedCount([{ chunkId: 'c1', count: 2, youAsked: false }], { c1: 1 })).toBe(2);

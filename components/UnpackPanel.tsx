@@ -43,6 +43,8 @@ interface UnpackPanelProps {
   focusOnOpen?: boolean;
   /** Live counts of people who sent an ask about each chunk, by chunk ID, from the transcript feed. */
   askCounts?: Record<string, number>;
+  /** Chunks this participant's own Private Chat cards cover, so their own ask isn't shown as someone else's. */
+  ownAskChunkIds?: string[];
 }
 
 /** The preview's share of the transcript's height, in percent. The smallest is its content's height once measured. */
@@ -201,6 +203,7 @@ const UnpackPanelContent: FC<
   onClose,
   onViewInPrivateChat,
   askCounts = {},
+  ownAskChunkIds,
 }) => {
   const botName = useBotName();
   const titleId = useId();
@@ -248,7 +251,7 @@ const UnpackPanelContent: FC<
   const canSend =
     !!widened && sendState.phase !== 'sending' && (previewErrorCopy?.canSend ?? true) && (sendErrorCopy?.canSend ?? true);
   const othersAsked =
-    preview.status === 'ready' && !alreadySent && !sent ? othersAskedCount(preview.askCounts, askCounts) : 0;
+    preview.status === 'ready' && !alreadySent && !sent ? othersAskedCount(preview.askCounts, askCounts, ownAskChunkIds) : 0;
 
   // The Send button is gone once sent, so focus would fall to the page unless it moves to what replaced it.
   useEffect(() => {
