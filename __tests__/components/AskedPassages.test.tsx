@@ -5,6 +5,7 @@ import { axe } from 'jest-axe';
 import { AskedPassages, AskedPassagesProps } from '../../components/AskedPassages';
 import { AskedPassage } from '../../types.internal';
 import { formatTime } from '../../utils/catchUp';
+import { ConversationTypeProvider } from '../../context/ConversationTypeContext';
 
 const strong: AskedPassage = {
   chunkId: 'c51',
@@ -204,6 +205,28 @@ describe('AskedPassages', () => {
     await user.click(retry);
 
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  it("uses the event's own name for the assistant", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ConversationTypeProvider initialBotName="Nova">
+        <AskedPassages {...props()} />
+      </ConversationTypeProvider>,
+    );
+
+    expect(screen.getByRole('region', { name: 'Passages people asked Nova about' })).toBeInTheDocument();
+    const novaBar = screen.getByRole('button', { name: /Passages people asked Nova about/ });
+    await user.click(novaBar);
+    expect(screen.getByText(/2 or more people asked Nova to unpack/)).toBeInTheDocument();
+
+    rerender(
+      <ConversationTypeProvider initialBotName="Nova">
+        <AskedPassages {...props({ passages: [] })} />
+      </ConversationTypeProvider>,
+    );
+    expect(screen.getByText(/When 2 or more people ask Nova to unpack the same part of the talk/)).toBeInTheDocument();
+    expect(screen.queryByText(/Berkie/)).not.toBeInTheDocument();
   });
 
   it('has no accessibility violations, open or closed', async () => {

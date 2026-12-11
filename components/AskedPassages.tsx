@@ -2,10 +2,11 @@ import { ExpandLess, ExpandMore, People } from '@mui/icons-material';
 import { KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { AskedPassage, AskedPassagesStatus } from '../types.internal';
 import { formatTime } from '../utils/catchUp';
+import { useBotName } from '../context/ConversationTypeContext';
 
-const LABEL = 'Passages people asked Berkie about';
-const LIVE_EXPLAINER =
-  'Parts of the talk 2 or more people asked Berkie to unpack, most asked first. Names are never shown. Select one to find it in the transcript.';
+const labelFor = (botName: string) => `Passages people asked ${botName} about`;
+const liveExplainerFor = (botName: string) =>
+  `Parts of the talk 2 or more people asked ${botName} to unpack, most asked first. Names are never shown. Select one to find it in the transcript.`;
 const ENDED_EXPLAINER =
   'The event has ended. These are the final counts, most asked first. Names are never shown. Select one to find it in the transcript.';
 const GROUP_CHAT_TAGS = { posted: 'Explained in Group Chat', hidden: 'Group Chat post hidden' } as const;
@@ -99,7 +100,7 @@ function PassageRow({
   );
 }
 
-/** A bar pinned below the moderator feed that opens a drawer listing the passages several people asked Berkie about. */
+/** A bar pinned below the moderator feed that opens a drawer listing the passages several people asked the assistant about. */
 export function AskedPassages({
   conversationId,
   status,
@@ -109,6 +110,8 @@ export function AskedPassages({
   selectedChunkId,
   onSelect,
 }: AskedPassagesProps) {
+  const botName = useBotName();
+  const label = labelFor(botName);
   const drawerId = useId();
   const barRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(() => readStoredOpen(conversationId) ?? eventEnded);
@@ -161,7 +164,7 @@ export function AskedPassages({
 
   return (
     <section
-      aria-label={LABEL}
+      aria-label={label}
       onKeyDown={closeOnEscape}
       className="relative z-[1] flex max-h-[75%] flex-shrink-0 flex-col border-0 border-t border-solid border-[#E5E7EB] bg-white lg:max-h-[40%] lg:shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
     >
@@ -176,7 +179,7 @@ export function AskedPassages({
         >
           <People aria-hidden="true" sx={{ fontSize: 18, color: '#4845D2' }} />
           <span className="text-sm font-semibold text-[#0B0D0E]">
-            <span className="sr-only lg:not-sr-only">{LABEL}</span>
+            <span className="sr-only lg:not-sr-only">{label}</span>
             <span aria-hidden="true" className="lg:hidden">
               Asked about
             </span>
@@ -217,13 +220,13 @@ export function AskedPassages({
         {passages.length === 0 ? (
           <div className="mx-3.5 mb-4 rounded-lg border border-dashed border-[#D1C4E9] px-4 py-3.5 text-sm leading-normal text-[#4B5563] lg:mx-8">
             <b className="mb-0.5 block font-semibold text-[#0B0D0E]">Nothing here yet</b>
-            When 2 or more people ask Berkie to unpack the same part of the talk, it shows up here with how many asked. Names
-            are never shown.
+            When 2 or more people ask {botName} to unpack the same part of the talk, it shows up here with how many asked.
+            Names are never shown.
           </div>
         ) : (
           <>
             <p className="m-0 flex-shrink-0 px-3.5 pb-2 text-xs leading-[1.45] text-[#4B5563] lg:px-8 lg:pb-2.5">
-              {eventEnded ? ENDED_EXPLAINER : LIVE_EXPLAINER}
+              {eventEnded ? ENDED_EXPLAINER : liveExplainerFor(botName)}
             </p>
             <ul className="m-0 flex min-h-0 list-none flex-col gap-1 overflow-y-auto px-2 pb-2.5 lg:px-6 lg:pb-3">
               {passages.map((passage) => (
