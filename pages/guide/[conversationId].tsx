@@ -19,6 +19,10 @@ type FeatureConfig = components['schemas']['FeatureConfig'] & {
 type GuideData = paths['/conversations/{conversationId}/features']['get']['responses']['200']['content']['application/json'];
 type PillState = 'active' | 'configurable' | 'unavailable';
 
+// The Unpacker is still being built, so participants shouldn't see it on events that leave it off.
+const HIDDEN_WHEN_OFF = new Set(['unpacker']);
+const isListed = (f: FeatureConfig) => !(HIDDEN_WHEN_OFF.has(f.name) && f.enabled === false);
+
 function tabLabel(tab: string): string {
   switch (tab) {
     case 'assistant':
@@ -548,7 +552,7 @@ export default function GuidePage() {
   }
 
   const botName = guide.conversationBotName ?? 'Berkie';
-  const features = guide.features ?? [];
+  const features = (guide.features ?? []).filter(isListed);
   const TAB_ORDER = ['assistant', 'group-chat', 'transcript', 'resources'];
   const tabs = [...new Set(features.map((f) => f.category))].sort((a, b) => {
     const ai = TAB_ORDER.indexOf(a);
