@@ -1,6 +1,8 @@
 import {
   countWords,
   nextTappedPassages,
+  othersAskedCount,
+  othersAskedLabel,
   passageChunkIds,
   passageLimitNote,
   passageSpanIn,
@@ -449,5 +451,49 @@ describe('unpackedPassagesIn', () => {
     ];
 
     expect(unpackedPassagesIn(messages)).toEqual([]);
+  });
+});
+
+describe('othersAskedCount', () => {
+  it('leaves the participant out of a chunk they asked about themselves', () => {
+    expect(othersAskedCount([{ chunkId: 'c1', count: 3, youAsked: true }], {})).toBe(2);
+    expect(othersAskedCount([{ chunkId: 'c1', count: 3, youAsked: false }], {})).toBe(3);
+  });
+
+  it('leaves the participant out of a chunk their own card covers, even when the preview came before it', () => {
+    const beforeOwnCard = [{ chunkId: 'c1', count: 0, youAsked: false }];
+
+    expect(othersAskedCount(beforeOwnCard, { c1: 1 }, ['c1'])).toBe(0);
+    expect(othersAskedCount(beforeOwnCard, { c1: 3 }, ['c1'])).toBe(2);
+  });
+
+  it('leaves the participant out only once when the preview and their own card both count them', () => {
+    expect(othersAskedCount([{ chunkId: 'c1', count: 3, youAsked: true }], {}, ['c1'])).toBe(2);
+  });
+
+  it('takes the higher of the preview count and the live one', () => {
+    expect(othersAskedCount([{ chunkId: 'c1', count: 1, youAsked: false }], { c1: 2 })).toBe(2);
+    expect(othersAskedCount([{ chunkId: 'c1', count: 2, youAsked: false }], { c1: 1 })).toBe(2);
+  });
+
+  it('gives the busiest chunk of a passage that spans two', () => {
+    const askCounts = [
+      { chunkId: 'c1', count: 1, youAsked: false },
+      { chunkId: 'c2', count: 3, youAsked: true },
+    ];
+
+    expect(othersAskedCount(askCounts, { c1: 4 })).toBe(4);
+  });
+
+  it('is 0 when nobody else asked', () => {
+    expect(othersAskedCount([], {})).toBe(0);
+    expect(othersAskedCount([{ chunkId: 'c1', count: 1, youAsked: true }], {})).toBe(0);
+  });
+});
+
+describe('othersAskedLabel', () => {
+  it('says how many others asked', () => {
+    expect(othersAskedLabel(1)).toBe('1 other asked');
+    expect(othersAskedLabel(2)).toBe('2 others asked');
   });
 });

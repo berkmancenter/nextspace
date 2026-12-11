@@ -1,4 +1,5 @@
 import { FC, useId } from 'react';
+import { People } from '@mui/icons-material';
 import { PseudonymousMessage, UnpackExplanation } from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
 import { formatSaidAt } from '../../utils/unpackPassage';
@@ -13,20 +14,30 @@ export const groupChatMessageElementId = (messageId: string) => `group-chat-mess
 const headingClassName = 'm-0 text-[11px] font-bold uppercase tracking-[0.08em] text-[#4B5563]';
 
 /**
- * Leaves out the server's footer: the message row above already names the sharer, and the footer is only for
- * chat platforms that show plain text.
+ * Shows the server's footer only on the assistant's own posts. On a share, the message row above already names
+ * the sharer, and the footer is only for chat platforms that show plain text.
  */
 export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) => {
   const botName = useBotName();
-  const { quote, passage, whatTheyreSaying, whyItMatters } = message.body as UnpackExplanation;
+  const { quote, passage, whatTheyreSaying, whyItMatters, askCount, footer } = message.body as UnpackExplanation;
   const labelId = useId();
   const saidAtId = useId();
 
   return (
     <div className="flex w-full max-w-[560px] flex-col items-start gap-1.5">
-      <p id={labelId} className="m-0 rounded-full bg-[#F1D2D6] px-2.5 py-[3px] text-[11px] font-semibold text-[#5B2330]">
-        Shared {botName}&apos;s explanation
-      </p>
+      {askCount ? (
+        <p
+          id={labelId}
+          className="m-0 flex items-center gap-[5px] rounded-full bg-[#DDD6FE] px-2.5 py-[3px] text-[11px] font-semibold text-[#312E81]"
+        >
+          <People sx={{ fontSize: 13 }} aria-hidden="true" />
+          {askCount} people asked {botName} to unpack this
+        </p>
+      ) : (
+        <p id={labelId} className="m-0 rounded-full bg-[#F1D2D6] px-2.5 py-[3px] text-[11px] font-semibold text-[#5B2330]">
+          Shared {botName}&apos;s explanation
+        </p>
+      )}
       <article
         id={message.id ? groupChatMessageElementId(message.id) : undefined}
         tabIndex={-1}
@@ -54,6 +65,10 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) =
           <h3 className={headingClassName}>Why it matters here</h3>
           <p className="m-0 text-[15px] leading-[1.55]">{whyItMatters}</p>
         </section>
+
+        {!!askCount && !!footer && (
+          <p className="m-0 border-t border-[#EDE9FE] pt-2.5 text-xs leading-[1.45] text-[#6B7280]">{footer}</p>
+        )}
       </article>
     </div>
   );

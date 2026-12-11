@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Socket } from 'socket.io-client';
-import { PseudonymousMessage, TranscriptFeed, TranscriptFeedEvent } from '../types.internal';
+import { PseudonymousMessage, TranscriptFeed, TranscriptFeedEvent, UnpackCountEvent } from '../types.internal';
 import { Api, RetrieveData } from '../utils';
 import { insertMessageInOrder } from '../utils/messageModeration';
 
@@ -25,6 +25,7 @@ export function useTranscriptChunks({
   const [chunks, setChunks] = useState<PseudonymousMessage[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [transcriptActive, setTranscriptActive] = useState(false);
+  const [askCounts, setAskCounts] = useState<Record<string, number>>({});
   // Each history fetch in flight collects the chunks the socket delivers before its response comes back.
   const fetchesInFlightRef = useRef(new Set<PseudonymousMessage[]>());
   const listenersRef = useRef(new Set<(event: TranscriptFeedEvent) => void>());
@@ -125,11 +126,17 @@ export function useTranscriptChunks({
       console.log('Transcript status update:', data);
       if (data.status === 'deleted') {
         setChunks([]);
+        setAskCounts({});
         return;
       }
       setTranscriptActive(data.status === 'active');
     };
     socket.on('transcript:status', transcriptStatusHandler);
+
+    // The server announces each count from background work, so an older count can arrive after a newer one.
+    const askCountHandler = ({ chunkId, count }: UnpackCountEvent) =>
+      setAskCounts((previous) => ({ ...previous, [chunkId]: Math.max(previous[chunkId] ?? 0, count) }));
+    socket.on('unpack:count', askCountHandler);
 
     const catchAllHandler = (eventName: string, ...args: any[]) => {
       console.log('Socket received event:', eventName, args);
@@ -140,9 +147,10 @@ export function useTranscriptChunks({
       socket.off('connect', joinChannel);
       socket.off('message:new', messageHandler);
       socket.off('transcript:status', transcriptStatusHandler);
+      socket.off('unpack:count', askCountHandler);
       socket.offAny(catchAllHandler);
     };
   }, [socket, conversationId, transcriptPasscode]);
 
-  return { chunks, historyLoaded, transcriptActive, listen };
+  return { chunks, historyLoaded, transcriptActive, askCounts, listen };
 }

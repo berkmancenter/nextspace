@@ -2027,6 +2027,56 @@ describe('Transcript', () => {
       expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     });
 
+    it('raises how many others asked in the open preview when the server announces a new count', async () => {
+      (SendData as jest.Mock).mockImplementation((url: string) =>
+        url.endsWith('/preview')
+          ? Promise.resolve({
+              askId: 'ask-1',
+              explanation: { whatTheyreSaying: 'The speaker explains how caselaw grows.' },
+              askCounts: [{ chunkId: 'u2', count: 1, youAsked: false }],
+            })
+          : new Promise(() => {}),
+      );
+      const user = setupUser();
+      render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+      expect(await screen.findByText('1 other asked')).toBeInTheDocument();
+
+      const countHandler = mockSocket.on.mock.calls.find((call) => call[0] === 'unpack:count')?.[1];
+      act(() => countHandler({ chunkId: 'u2', count: 2 }));
+
+      expect(screen.getByText('2 others asked')).toBeInTheDocument();
+    });
+
+    it("doesn't count the participant's own Private Chat card that posts after the preview", async () => {
+      (SendData as jest.Mock).mockImplementation((url: string) =>
+        url.endsWith('/preview')
+          ? Promise.resolve({
+              askId: 'ask-1',
+              explanation: { whatTheyreSaying: 'The speaker explains how caselaw grows.' },
+              askCounts: [{ chunkId: 'u2', count: 0, youAsked: false }],
+            })
+          : new Promise(() => {}),
+      );
+      const ownCard = {
+        messageId: 'card-1',
+        chunkIds: ['u2'],
+        range: { startMessageId: 'u2', startOffset: 0, endMessageId: 'u2', endOffset: 12 },
+      };
+      const user = setupUser();
+      const { rerender } = render(<Transcript {...baseProps} unpack={{}} />);
+      await screen.findByText(unpackMessages[1].body);
+      await openWithKeyboard(user, unpackMessages[1].body);
+      await screen.findByText('The speaker explains how caselaw grows.', { exact: false });
+
+      rerender(<Transcript {...baseProps} unpack={{}} unpackedPassages={[ownCard]} />);
+      const countHandler = mockSocket.on.mock.calls.find((call) => call[0] === 'unpack:count')?.[1];
+      act(() => countHandler({ chunkId: 'u2', count: 1 }));
+
+      expect(screen.queryByText(/asked$/)).not.toBeInTheDocument();
+    });
+
     it('lets a keyboard user Tab to a chunk, press Enter to unpack the whole chunk, and Escape to close', async () => {
       const user = setupUser();
       render(<Transcript {...baseProps} unpack={{}} />);

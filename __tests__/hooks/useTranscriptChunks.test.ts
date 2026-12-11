@@ -169,7 +169,32 @@ describe('useTranscriptChunks', () => {
 
     expect(socket.off).toHaveBeenCalledWith('message:new', handlerFor(socket, 'message:new'));
     expect(socket.off).toHaveBeenCalledWith('transcript:status', handlerFor(socket, 'transcript:status'));
+    expect(socket.off).toHaveBeenCalledWith('unpack:count', handlerFor(socket, 'unpack:count'));
     expect(socket.off).toHaveBeenCalledWith('connect', handlerFor(socket, 'connect'));
+  });
+
+  it('keeps the latest count of people who asked about each chunk, and forgets them with the transcript', () => {
+    (RetrieveData as jest.Mock).mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useTranscriptChunks(params()));
+    expect(result.current.askCounts).toEqual({});
+
+    act(() => handlerFor(socket, 'unpack:count')({ chunkId: 'm1', count: 1 }));
+    act(() => handlerFor(socket, 'unpack:count')({ chunkId: 'm2', count: 3 }));
+    act(() => handlerFor(socket, 'unpack:count')({ chunkId: 'm1', count: 2 }));
+    expect(result.current.askCounts).toEqual({ m1: 2, m2: 3 });
+
+    act(() => handlerFor(socket, 'transcript:status')({ status: 'deleted' }));
+    expect(result.current.askCounts).toEqual({});
+  });
+
+  it('keeps the higher count when an older one arrives late', () => {
+    (RetrieveData as jest.Mock).mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useTranscriptChunks(params()));
+
+    act(() => handlerFor(socket, 'unpack:count')({ chunkId: 'm1', count: 3 }));
+    act(() => handlerFor(socket, 'unpack:count')({ chunkId: 'm1', count: 2 }));
+
+    expect(result.current.askCounts).toEqual({ m1: 3 });
   });
 
   it('tells listeners before each change to the list', async () => {

@@ -58,6 +58,7 @@ const preview = {
     headline: 'Doctrinal half-life',
     visual: null,
   },
+  askCounts: [{ chunkId: 'c1', count: 0, youAsked: false }],
 };
 const opening = "A ruling's influence mostly comes from a few appeals courts. It fades at a steady rate.…";
 
@@ -432,6 +433,85 @@ describe('UnpackPanel', () => {
     it('has no accessibility violations', async () => {
       const { container } = await sendAndConfirm();
 
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe('how many others asked', () => {
+    const respondWithCounts = (askCounts: unknown[], extra: Record<string, unknown> = {}) =>
+      respond({ previewResponse: { ...preview, ...extra, askCounts } });
+
+    it('shows nothing when nobody else asked', async () => {
+      respondWithCounts([{ chunkId: 'c1', count: 1, youAsked: true }]);
+      renderPanel();
+      await screen.findByText(opening);
+
+      expect(screen.queryByText(/asked$/)).not.toBeInTheDocument();
+    });
+
+    it('shows how many others asked about the passage, leaving the participant out', async () => {
+      respondWithCounts([{ chunkId: 'c1', count: 3, youAsked: true }]);
+      renderPanel();
+
+      expect(await screen.findByText('2 others asked')).toBeInTheDocument();
+    });
+
+    it('goes up live as more people send', async () => {
+      respondWithCounts([{ chunkId: 'c1', count: 1, youAsked: false }]);
+      const { rerenderPanel } = renderPanel({ askCounts: {} });
+      expect(await screen.findByText('1 other asked')).toBeInTheDocument();
+
+      rerenderPanel({ askCounts: { c1: 2, c2: 5 } });
+
+      expect(screen.getByText('2 others asked')).toBeInTheDocument();
+    });
+
+    it('counts the busier chunk of a passage that spans two', async () => {
+      respondWithCounts(
+        [
+          { chunkId: 'c1', count: 1, youAsked: false },
+          { chunkId: 'c2', count: 4, youAsked: true },
+        ],
+        { explanation: { ...preview.explanation, range: wholeChunks('c1', 'c2'), chunkIds: ['c1', 'c2'] } },
+      );
+      renderPanel({ selection: wholeChunks('c1', 'c2') });
+
+      expect(await screen.findByText('3 others asked')).toBeInTheDocument();
+    });
+
+    it("leaves out the participant's own ask when its card posts after the preview", async () => {
+      respondWithCounts([{ chunkId: 'c1', count: 0, youAsked: false }]);
+      const { rerenderPanel } = renderPanel();
+      await screen.findByText(opening);
+
+      rerenderPanel({ askCounts: { c1: 1 }, ownAskChunkIds: ['c1'] });
+
+      expect(screen.queryByText(/asked$/)).not.toBeInTheDocument();
+    });
+
+    it('still shows the preview when the server sends no counts', async () => {
+      respondWithCounts(undefined as unknown as unknown[]);
+      renderPanel();
+
+      expect(await screen.findByText(opening)).toBeInTheDocument();
+      expect(screen.queryByText(/asked$/)).not.toBeInTheDocument();
+    });
+
+    it("isn't shown for a passage the participant already sent", async () => {
+      const sentToPrivateChat = { messageId: 'card-1', sentAt: new Date(2025, 9, 17, 10, 52).toISOString() };
+      respondWithCounts([{ chunkId: 'c1', count: 3, youAsked: true }], { sentToPrivateChat });
+      renderPanel({ onViewInPrivateChat: jest.fn() });
+      await screen.findByRole('heading', { name: 'You already unpacked this' });
+
+      expect(screen.queryByText(/asked$/)).not.toBeInTheDocument();
+    });
+
+    it('stays out of the panel name, and has no accessibility violations', async () => {
+      respondWithCounts([{ chunkId: 'c1', count: 2, youAsked: false }]);
+      const { container } = renderPanel();
+      await screen.findByText('2 others asked');
+
+      expect(screen.getByRole('region', { name: 'Unpack this with Berkie' })).toBeInTheDocument();
       expect(await axe(container)).toHaveNoViolations();
     });
   });

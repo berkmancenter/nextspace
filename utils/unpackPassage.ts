@@ -1,4 +1,5 @@
 import {
+  UnpackAskCount,
   ChunkTextPiece,
   PseudonymousMessage,
   UnpackedPassage,
@@ -318,3 +319,24 @@ export const unpackedPassagesIn = (messages: PseudonymousMessage[]): UnpackedPas
     if (!isPassageCard || !message.id || !Array.isArray(body.chunkIds) || body.chunkIds.length === 0) return [];
     return [{ messageId: message.id, chunkIds: body.chunkIds, range: body.range }];
   });
+
+/**
+ * How many other people asked about the busiest chunk of a passage. A live count wins once it is higher than the
+ * preview's. The participant counts in a chunk when the preview said `youAsked` or one of their own cards covers
+ * it, since a card that posts after the preview still raises the live count.
+ */
+export function othersAskedCount(
+  askCounts: UnpackAskCount[],
+  liveCounts: Record<string, number>,
+  ownAskChunkIds: string[] = [],
+): number {
+  return Math.max(
+    0,
+    ...askCounts.map(({ chunkId, count, youAsked }) => {
+      const participantCounted = youAsked || ownAskChunkIds.includes(chunkId);
+      return Math.max(count, liveCounts[chunkId] ?? 0) - (participantCounted ? 1 : 0);
+    }),
+  );
+}
+
+export const othersAskedLabel = (others: number) => (others === 1 ? '1 other asked' : `${others} others asked`);

@@ -153,4 +153,33 @@ describe('GroupChatUnpackCard', () => {
 
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  describe("the assistant's own post, once several people asked", () => {
+    const automaticFooter =
+      "Posted automatically because several people asked about this passage. Their names aren't shown.";
+    const automaticPost = () => ({
+      ...makeMessage({ askCount: 3, footer: automaticFooter }),
+      pseudonym: 'Berkie',
+      fromAgent: true,
+    });
+
+    it('says how many people asked, instead of who shared it', () => {
+      render(<GroupChatUnpackCard message={automaticPost()} />);
+
+      expect(screen.getByRole('article', { name: /^3 people asked Berkie to unpack this Said at/ })).toBeInTheDocument();
+      expect(screen.queryByText(/^Shared Berkie's explanation/)).not.toBeInTheDocument();
+    });
+
+    it("shows the footer saying why it was posted and that nobody's name is shown", () => {
+      render(<GroupChatUnpackCard message={automaticPost()} />);
+
+      expect(screen.getByText(automaticFooter)).toBeVisible();
+    });
+
+    it('has no accessibility violations', async () => {
+      const { container } = render(<GroupChatUnpackCard message={automaticPost()} />);
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
 });
