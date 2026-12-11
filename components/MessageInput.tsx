@@ -263,7 +263,7 @@ export const MessageInput: FC<MessageInputProps> = ({
 
   return (
     <div className="border-t border-gray-200 bg-white px-3.5 pt-2.5 pb-3 sm:px-8 sm:pt-3 sm:pb-4 dark:border-nx-border-subtle dark:bg-nx-base">
-      <div className="flex w-full max-w-4xl flex-col gap-1.5 sm:gap-2">
+      <div className="flex w-full flex-col gap-1.5 sm:gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.04em] text-gray-600 sm:text-xs dark:text-nx-text-secondary">
             <span id={pseudonymLineId}>
