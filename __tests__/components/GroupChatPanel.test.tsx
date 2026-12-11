@@ -2561,6 +2561,17 @@ describe('GroupChatPanel', () => {
       expect(screen.getByText('"Precedent decays under what we call doctrinal half-life."')).toBeInTheDocument();
     });
 
+    it("shows the assistant's automatic post under the assistant's name, saying how many people asked", () => {
+      const footer = "Posted automatically because several people asked about this passage. Their names aren't shown.";
+      const automaticPost = { ...unpackPost, body: { ...unpackPost.body, askCount: 3, footer } };
+
+      render(<GroupChatPanel {...baseProps} messages={[automaticPost]} />);
+
+      expect(screen.getByText('Berkie')).toBeInTheDocument();
+      expect(screen.getByRole('article', { name: /^3 people asked Berkie to unpack this/ })).toBeInTheDocument();
+      expect(screen.getByText(footer)).toBeInTheDocument();
+    });
+
     it('reads a post whose body arrives as a JSON string', () => {
       render(<GroupChatPanel {...baseProps} messages={[{ ...unpackPost, body: JSON.stringify(unpackPost.body) }]} />);
 
