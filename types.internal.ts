@@ -668,6 +668,10 @@ export type UnpackExplanation = components['schemas']['UnpackExplanation'];
 export type UnpackAskCount = components['schemas']['UnpackAskCount'];
 /** Websocket `unpack:count`: how many people have now sent an ask about one transcript chunk. */
 export type UnpackCountEvent = components['schemas']['UnpackCountEvent'];
+export type AskedPassage = components['schemas']['UnpackAskedPassage'];
+export type AskedPassagesResponse = components['schemas']['UnpackAskedPassages'];
+export type UnpackGroupPostEvent = components['schemas']['UnpackGroupPostEvent'];
+export type AskedPassagesStatus = 'loading' | 'failed' | 'ready';
 
 /** The text of one transcript chunk as shown on the page, which is also what the server's offsets point into. */
 export interface TranscriptChunkText {
