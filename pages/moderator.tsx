@@ -7,13 +7,16 @@ import {
   ModeratorMetricsMessage,
   ModeratorQuestionResultsMessage,
   ErrorMessage,
+  AskedPassage,
 } from '../types.internal';
 import { Api, GetChannelPasscode, RetrieveData, QueryParamsError, emitWithTokenRefresh } from '../utils';
 
 import { Errors, ParamErrors, Transcript } from '../components/';
-import { CheckAuthHeader, createConversationFromData, resolveConversationBotName } from '../utils/Helpers';
+import { AskedPassages } from '../components/AskedPassages';
+import { CheckAuthHeader, createConversationFromData, isFeatureEnabled, resolveConversationBotName } from '../utils/Helpers';
 import { useSessionJoin } from '../hooks/useSessionJoin';
 import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
+import { useAskedPassages } from '../hooks/useAskedPassages';
 import { AuthType } from '../types.internal';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { useSetConversationType, useSetBotName } from '../context/ConversationTypeContext';
@@ -63,6 +66,9 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
 
   const [conversationActive, setConversationActive] = useState<boolean>(true);
   const [moderatorSupportEnabled, setModeratorSupportEnabled] = useState<boolean>(true);
+  const [unpackerOn, setUnpackerOn] = useState<boolean>(false);
+  const [eventEnded, setEventEnded] = useState<boolean>(false);
+  const [selectedPassageId, setSelectedPassageId] = useState<string | null>(null);
 
   const [transcriptPasscode, setTranscriptPasscode] = useState<string>('');
   const [modPasscode, setModPasscode] = useState<string>('');
@@ -81,6 +87,14 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
     transcriptPasscode,
     lastReconnectTime,
     setErrorMessage: setGeneralError,
+  });
+  const askedPassages = useAskedPassages({
+    socket,
+    conversationId: router.query.conversationId as string,
+    moderatorPasscode: modPasscode,
+    enabled: unpackerOn,
+    transcript,
+    lastReconnectTime,
   });
 
   useEffect(() => {
@@ -145,6 +159,8 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
       if (conversationResponse && !('error' in conversationResponse)) {
         setConversationName(conversationResponse.name || '');
         setConversationActive(conversationResponse.active ?? true);
+        // Starting an event again doesn't clear its end time, so only an inactive event with one has ended
+        setEventEnded(conversationResponse.active === false && !!conversationResponse.endTime);
         const hasModeratorSupport = (conversationResponse.features ?? []).some(
           (f: { name: string; enabled: boolean }) => f.name === 'moderatorSupport' && f.enabled === true,
         );
@@ -153,6 +169,7 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
         // the raw API response only carries a type ID, not the resolved object.
         const conversation = await createConversationFromData(conversationResponse);
         setConversationType(conversation.type);
+        setUnpackerOn(isFeatureEnabled('unpacker', conversationResponse.features, conversation.type?.features));
         setBotName(resolveConversationBotName(conversation, config.conversationBotName));
       }
 
@@ -370,6 +387,19 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
   // Transcript is enabled if we have a passcode
   const transcriptEnabled = !!transcriptPasscode;
 
+  const selectPassage = (passage: AskedPassage) => {
+    trackConversationEvent(
+      router.query.conversationId as string,
+      'moderator',
+      'asked_passage_clicked',
+      'jump_to_transcript',
+    );
+    setSelectedPassageId(passage.chunkId);
+    // One caption has one time, so the range starts and ends on it
+    const saidAt = new Date(passage.createdAt);
+    setMessageFocusTimeRange({ start: saidAt, end: saidAt });
+  };
+
   return (
     <div className="flex flex-col lg:flex-row h-[calc(100vh-96px)] overflow-hidden">
       {/* Display general or session error if present, if no parameter errors are present */}
@@ -400,7 +430,7 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
           {/* Main moderator content below transcript on mobile, left side on desktop */}
           <div className="flex-1 flex flex-col relative overflow-hidden lg:order-1">
             {/*  Insights/analytics view */}
-            <div className="h-full overflow-y-auto px-8 pt-4" id="scroll-view">
+            <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-4" id="scroll-view">
               <div ref={scrollViewRef} className="mt-2 max-w-full">
                 <h2 className="text-2xl font-bold mb-4">
                   Hi Mod! Welcome to your&nbsp;
@@ -426,6 +456,7 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
                             const conversationId = router.query.conversationId as string;
                             trackConversationEvent(conversationId, 'moderator', 'metrics_clicked', 'jump_to_transcript');
 
+                            setSelectedPassageId(null);
                             // Set the time range for the transcript to focus on
                             setMessageFocusTimeRange({
                               start: new Date(message.body.timestamp.start),
@@ -449,6 +480,17 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
                 </div>
               </div>
             </div>
+            {unpackerOn && (
+              <AskedPassages
+                conversationId={router.query.conversationId as string}
+                status={askedPassages.status}
+                passages={askedPassages.passages}
+                onRetry={askedPassages.retry}
+                eventEnded={eventEnded}
+                selectedChunkId={selectedPassageId}
+                onSelect={selectPassage}
+              />
+            )}
           </div>
         </>
       )}

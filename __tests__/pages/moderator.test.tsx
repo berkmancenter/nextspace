@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { act } from 'react';
 import { useRouter } from 'next/router';
@@ -65,6 +66,8 @@ jest.mock('../../utils/Helpers', () => ({
     type: { name: 'eventAssistant' },
   }),
   resolveConversationBotName: jest.fn((_conversation, configBotName) => configBotName),
+  isFeatureEnabled: (...args: unknown[]) => jest.requireActual('../../utils/Helpers').isFeatureEnabled(...args),
+  parseMessageBody: (...args: unknown[]) => jest.requireActual('../../utils/Helpers').parseMessageBody(...args),
 }));
 
 // Mock useSessionJoin
@@ -952,6 +955,87 @@ describe('ModeratorScreen', () => {
       });
 
       expect(screen.getByTestId('bot-name-probe')).toHaveTextContent('Berkie');
+    });
+  });
+
+  describe('passages people asked Berkie about', () => {
+    const askedPassage = {
+      chunkId: 'chunk-1',
+      createdAt: '2025-10-17T13:51:00.000Z',
+      text: 'The strong force acts between quarks.',
+      count: 4,
+      groupChat: 'posted',
+    };
+    const unpackerOn = {
+      ...mockConversation,
+      features: [...mockConversation.features, { name: 'unpacker', enabled: true }],
+    };
+
+    const respondWith = (conversation: object) =>
+      (RetrieveData as jest.Mock).mockImplementation((url: string) => {
+        if (url.startsWith('conversations/')) return Promise.resolve(conversation);
+        if (url.startsWith('unpack/')) return Promise.resolve({ passages: [askedPassage] });
+        return Promise.resolve(mockMessages);
+      });
+
+    const bar = () => screen.findByRole('button', { name: /Passages people asked Berkie about/ });
+
+    beforeEach(() => sessionStorage.clear());
+
+    it('shows the bar when the Unpacker is on, loading the list with the moderator passcode', async () => {
+      respondWith(unpackerOn);
+
+      render(<ModeratorScreen authType={'user'} />);
+
+      expect(await bar()).toHaveAttribute('aria-expanded', 'false');
+      await waitFor(() =>
+        expect(within(screen.getByRole('region', { name: /Passages people/ })).getByText('1')).toBeInTheDocument(),
+      );
+      expect(RetrieveData).toHaveBeenCalledWith(
+        `unpack/${CONVERSATION_ID}/asked-passages?channel=moderator,mock-passcode`,
+        expect.any(String),
+      );
+    });
+
+    it('leaves the bar out when the Unpacker is off', async () => {
+      respondWith(mockConversation);
+
+      await act(async () => {
+        render(<ModeratorScreen authType={'user'} />);
+      });
+
+      await waitFor(() => expect(screen.getByText('Test insight')).toBeInTheDocument());
+      expect(screen.queryByRole('region', { name: /Passages people/ })).not.toBeInTheDocument();
+      expect(RetrieveData).not.toHaveBeenCalledWith(expect.stringMatching(/^unpack\//), expect.anything());
+    });
+
+    it('opens the drawer by default once the event has ended', async () => {
+      respondWith({ ...unpackerOn, active: false, endTime: '2025-10-17T15:00:00.000Z' });
+
+      render(<ModeratorScreen authType={'user'} />);
+
+      await waitFor(async () => expect(await bar()).toHaveAttribute('aria-expanded', 'true'));
+    });
+
+    it('focuses the transcript on a passage when its row is selected, and an insight card clears the selection', async () => {
+      const user = userEvent.setup();
+      respondWith(unpackerOn);
+      render(<ModeratorScreen authType={'user'} />);
+      await user.click(await bar());
+      const row = await screen.findByRole('button', { name: /4 people asked/ });
+
+      await user.click(row);
+
+      const at = new Date(askedPassage.createdAt);
+      expect(Transcript).toHaveBeenLastCalledWith(
+        expect.objectContaining({ focusTimeRange: { start: at, end: at } }),
+        undefined,
+      );
+      expect(row).toHaveAttribute('aria-current', 'true');
+
+      await user.click(screen.getByText('Test insight'));
+
+      expect(row).not.toHaveAttribute('aria-current');
     });
   });
 });
