@@ -224,6 +224,36 @@ describe('AssistantChatPanel', () => {
     expect(screen.getByTestId('assistant-message')).toBeInTheDocument();
   });
 
+  it('renders a leftover jargon message as a plain assistant reply', () => {
+    const messages = [
+      {
+        id: 'jargon-1',
+        pseudonym: 'Jargon Filter Agent',
+        createdAt: '2025-10-17T12:00:00Z',
+        body: {
+          type: 'jargon_clarification',
+          text: 'An SLO is a target for how reliable a service should be.',
+          sourceText: 'Our SLOs are defined in terms of error budget.',
+        },
+        channels: ['direct-user-1-jargon-agent-1'],
+        conversation: 'conv-1',
+        pseudonymId: 'jargon-agent-1',
+        fromAgent: true,
+        pause: false,
+        visible: true,
+        upVotes: [],
+        downVotes: [],
+      },
+    ];
+
+    render(<AssistantChatPanel {...baseProps} messages={messages} />);
+
+    expect(screen.getByTestId('assistant-message')).toHaveTextContent(
+      'An SLO is a target for how reliable a service should be.',
+    );
+    expect(screen.queryByText('Our SLOs are defined in terms of error budget.')).not.toBeInTheDocument();
+  });
+
   it('renders user messages', () => {
     const messages = [
       {
