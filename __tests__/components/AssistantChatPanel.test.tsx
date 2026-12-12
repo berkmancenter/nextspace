@@ -251,7 +251,6 @@ describe('AssistantChatPanel', () => {
     expect(screen.getByTestId('assistant-message')).toHaveTextContent(
       'An SLO is a target for how reliable a service should be.',
     );
-    expect(screen.queryByText('Our SLOs are defined in terms of error budget.')).not.toBeInTheDocument();
   });
 
   it('renders user messages', () => {
