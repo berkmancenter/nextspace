@@ -2,8 +2,8 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
-import { AskedPassages, AskedPassagesProps } from '../../components/AskedPassages';
-import { AskedPassage } from '../../types.internal';
+import { AskedPassages } from '../../components/AskedPassages';
+import { AskedPassage, AskedPassagesProps } from '../../types.internal';
 import { formatTime } from '../../utils/catchUp';
 import { ConversationTypeProvider } from '../../context/ConversationTypeContext';
 

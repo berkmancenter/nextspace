@@ -1,6 +1,6 @@
 import { ExpandLess, ExpandMore, People } from '@mui/icons-material';
 import { KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { AskedPassage, AskedPassagesStatus } from '../types.internal';
+import { AskedPassage, AskedPassagesProps } from '../types.internal';
 import { formatTime } from '../utils/catchUp';
 import { useBotName } from '../context/ConversationTypeContext';
 
@@ -12,18 +12,6 @@ const ENDED_EXPLAINER =
 const GROUP_CHAT_TAGS = { posted: 'Explained in Group Chat', hidden: 'Group Chat post hidden' } as const;
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4845D2]';
-
-export interface AskedPassagesProps {
-  conversationId: string;
-  status: AskedPassagesStatus;
-  /** Most asked first. */
-  passages: AskedPassage[];
-  onRetry: () => void;
-  /** Decides whether the drawer starts open, until the moderator opens or closes it in this tab. */
-  eventEnded: boolean;
-  selectedChunkId: string | null;
-  onSelect: (passage: AskedPassage) => void;
-}
 
 const storageKey = (conversationId: string) => `askedPassagesOpen:${conversationId}`;
 
@@ -58,7 +46,7 @@ function PassageRow({
   const time = formatTime(new Date(passage.createdAt));
   const asked = `${passage.count} people asked`;
   const tag = passage.groupChat ? GROUP_CHAT_TAGS[passage.groupChat] : null;
-  // The caption is cut to 2 lines on screen, so the name carries all of it
+  // Puts the count before a caption that can run long, so a screen reader user hears it first
   const name = [time, asked, tag, passage.text].filter(Boolean).join(', ');
 
   return (
@@ -100,7 +88,6 @@ function PassageRow({
   );
 }
 
-/** A bar pinned below the moderator feed that opens a drawer listing the passages several people asked the assistant about. */
 export function AskedPassages({
   conversationId,
   status,
@@ -228,7 +215,7 @@ export function AskedPassages({
             <p className="m-0 flex-shrink-0 px-3.5 pb-2 text-xs leading-[1.45] text-[#4B5563] lg:px-8 lg:pb-2.5">
               {eventEnded ? ENDED_EXPLAINER : liveExplainerFor(botName)}
             </p>
-            <ul className="m-0 flex min-h-0 list-none flex-col gap-1 overflow-y-auto px-2 pb-2.5 lg:px-6 lg:pb-3">
+            <ul className="m-0 flex min-h-0 list-none flex-col gap-1 overflow-y-auto px-2 pt-1 pb-2.5 lg:px-6 lg:pb-3">
               {passages.map((passage) => (
                 <PassageRow
                   key={passage.chunkId}
