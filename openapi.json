@@ -3350,7 +3350,7 @@
             }
           },
           "400": {
-            "description": "Bad request - conversation locked or validation error. Also refused: a `json` body whose `type` is an Unpacker card (`unpack_explanation` or `catch_up_summary`), since clients draw those as cards and only the server may post them.",
+            "description": "Bad request - conversation locked or validation error. Also refused: any body whose `type` is an Unpacker card or visual (`unpack_explanation`, `catch_up_summary` or `unpack_visual`), including one sent as JSON text under any body type, since clients draw those and only the server may post them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6954,6 +6954,13 @@
             "type": "string",
             "description": "Short title for sharing the explanation with the room. Passage cards only."
           },
+          "terms": {
+            "type": "array",
+            "deprecated": true,
+            "maxItems": 0,
+            "items": {},
+            "description": "Always empty. Kept only so clients that read its length before terms were dropped still work; it will be removed."
+          },
           "range": {
             "$ref": "#/components/schemas/UnpackSelection"
           },
@@ -7184,7 +7191,7 @@
       },
       "UnpackVisualMessage": {
         "type": "object",
-        "description": "Message body (bodyType \"multimodal\") the event assistant posts after an Unpacker card whose expectsVisual is true, in the same channel. Draw it inside the card named by sourceMessage, never as a message of its own. A card gets at most one. It arrives 10 to 30 seconds after the card, usually; until then the card is still drawing. Only the server can post this body type.",
+        "description": "Message body (bodyType \"multimodal\") posted after an Unpacker card whose expectsVisual is true, in the same channel and under the same author: the assistant, or the participant who shared the card. Draw it inside the card named by sourceMessage, never as a message of its own; it is hidden whenever its card is. A card gets at most one. It arrives 10 to 30 seconds after the card, usually, and at most about 2 minutes after; until then the card is still drawing. Only the server can post this body type. Images from the /visual command use an older body with no type and are drawn as messages of their own, so the two shapes stay separate.",
         "required": [
           "type",
           "sourceMessage",
@@ -7312,6 +7319,13 @@
               "headline": {
                 "type": "string"
               },
+              "terms": {
+                "type": "array",
+                "deprecated": true,
+                "maxItems": 0,
+                "items": {},
+                "description": "Always empty, as on UnpackExplanation."
+              },
               "visual": {
                 "description": "Null when a visual would not help.",
                 "nullable": true,
@@ -7338,7 +7352,7 @@
               "sentAt": {
                 "type": "string",
                 "format": "date-time",
-                "description": "When the card was posted."
+                "description": "When the participant pressed Send. For a card sent before that was recorded, when the card was posted."
               }
             }
           },
