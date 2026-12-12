@@ -2,10 +2,20 @@ import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { EventDetails } from '../../../components';
 import { Conversation } from '../../../types.internal';
+import { components } from '../../../types';
 
 describe('EventDetails', () => {
   const now = new Date('2026-08-01T10:00:00Z');
   const farFutureScheduledTime = '2026-08-01T16:00:00Z'; // more than 6 minutes past `now`
+
+  const organizerFeature = (name: string, label: string, defaultOn: boolean): components['schemas']['FeatureConfig'] => ({
+    name,
+    label,
+    agents: [],
+    default: defaultOn,
+    category: 'assistant',
+    userControlled: false,
+  });
 
   const baseConversationData: Conversation = {
     id: 'conv-123',
@@ -43,6 +53,15 @@ describe('EventDetails', () => {
       description: 'An assistant to answer questions about an event',
       platforms: [],
       properties: [],
+      features: [
+        organizerFeature('moderatorSupport', 'Moderator Support', true),
+        organizerFeature('collectiveVoice', 'Collective Voice', true),
+        organizerFeature('catalyst', 'Catalyst', true),
+        organizerFeature('librarian', 'Reading Recommendations', true),
+        organizerFeature('seriesHistory', 'Series History', false),
+        organizerFeature('voiceOutput', 'Voice Responses', true),
+        organizerFeature('unpacker', 'Unpacker', true),
+      ],
     },
   };
 
@@ -345,21 +364,44 @@ describe('EventDetails', () => {
       expect(screen.getByText('Series History')).toBeInTheDocument();
     });
 
-    it('shows the Unpacker as off until the event turns it on', () => {
+    it('shows the Unpacker as on when the event has no saved value, since it starts on', () => {
       renderAt(baseConversationData);
+      expandSection('Assistant configuration');
+      const onRow = screen.getByText('Unpacker').closest('[data-testid="feature-row"]') as HTMLElement;
+      expect(within(onRow).getByText('On')).toBeInTheDocument();
+    });
+
+    it("shows the Unpacker as off when the event has no saved value and the server's default is off", () => {
+      renderAt({
+        ...baseConversationData,
+        type: {
+          ...baseConversationData.type,
+          features: [organizerFeature('unpacker', 'Unpacker', false)],
+        },
+      });
       expandSection('Assistant configuration');
       const offRow = screen.getByText('Unpacker').closest('[data-testid="feature-row"]') as HTMLElement;
       expect(within(offRow).getByText('Off')).toBeInTheDocument();
     });
 
-    it('shows the Unpacker as on when the event turns it on', () => {
+    it('shows a feature as on when the event saves it on, even though it starts off', () => {
       renderAt({
         ...baseConversationData,
-        features: [{ name: 'unpacker', enabled: true }],
+        features: [{ name: 'seriesHistory', enabled: true }],
       });
       expandSection('Assistant configuration');
-      const onRow = screen.getByText('Unpacker').closest('[data-testid="feature-row"]') as HTMLElement;
+      const onRow = screen.getByText('Series History').closest('[data-testid="feature-row"]') as HTMLElement;
       expect(within(onRow).getByText('On')).toBeInTheDocument();
+    });
+
+    it('shows the Unpacker as off when the event turns it off', () => {
+      renderAt({
+        ...baseConversationData,
+        features: [{ name: 'unpacker', enabled: false }],
+      });
+      expandSection('Assistant configuration');
+      const offRow = screen.getByText('Unpacker').closest('[data-testid="feature-row"]') as HTMLElement;
+      expect(within(offRow).getByText('Off')).toBeInTheDocument();
     });
 
     it('reflects an explicit disabled feature from the conversation', () => {

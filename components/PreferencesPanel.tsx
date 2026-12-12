@@ -8,7 +8,7 @@ interface PreferencesPanelProps {
 }
 
 export function PreferencesPanel({ botName }: PreferencesPanelProps) {
-  const [preferences, setPreferences] = useState({ jargonClarification: false, visualResponse: false });
+  const [preferences, setPreferences] = useState({ visualResponse: false });
   const [loading, setLoading] = useState(true);
 
   const userId = SessionManager.get().getSessionInfo()?.userId;
@@ -21,10 +21,9 @@ export function PreferencesPanel({ botName }: PreferencesPanelProps) {
     const fetchPreferences = async () => {
       const result = await RetrieveData(`users/user/${userId}/preferences`, Api.get().getAccessToken());
       if (!('error' in result) && result && typeof result === 'object' && Object.keys(result).length > 0) {
-        const { jargonClarification, visualResponse } = result as Record<string, boolean>;
+        const { visualResponse } = result as Record<string, boolean>;
         setPreferences((prev) => ({
           ...prev,
-          ...(jargonClarification !== undefined && { jargonClarification }),
           ...(visualResponse !== undefined && { visualResponse }),
         }));
       }
@@ -49,23 +48,18 @@ export function PreferencesPanel({ botName }: PreferencesPanelProps) {
     prefKey,
     label,
     description,
-    divider = false,
   }: {
     prefKey: keyof typeof preferences;
     label: string;
     description: string;
-    divider?: boolean;
   }) => (
-    <>
-      {divider && <div style={{ borderTop: '1px solid var(--nx-divider-light)', margin: '0 24px' }} />}
-      <div className="flex items-center justify-between py-4 px-6">
-        <div>
-          <div className="font-semibold text-gray-900">{label}</div>
-          <div className="text-sm text-gray-500 mt-0.5">{description}</div>
-        </div>
-        <Switch checked={preferences[prefKey]} onChange={() => handleToggle(prefKey)} disabled={loading} sx={switchSx} />
+    <div className="flex items-center justify-between py-4 px-6">
+      <div>
+        <div className="font-semibold text-gray-900">{label}</div>
+        <div className="text-sm text-gray-500 mt-0.5">{description}</div>
       </div>
-    </>
+      <Switch checked={preferences[prefKey]} onChange={() => handleToggle(prefKey)} disabled={loading} sx={switchSx} />
+    </div>
   );
 
   return (
@@ -87,15 +81,9 @@ export function PreferencesPanel({ botName }: PreferencesPanelProps) {
             style={{ border: '1px solid var(--nx-card-border)' }}
           >
             <ToggleRow
-              prefKey="jargonClarification"
-              label="Jargon Filter"
-              description="Plain-English cards for dense terms"
-            />
-            <ToggleRow
               prefKey="visualResponse"
               label="Visual Responses"
               description="Answer my questions with images when appropriate"
-              divider
             />
           </div>
         </div>

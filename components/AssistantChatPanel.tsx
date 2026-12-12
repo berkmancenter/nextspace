@@ -2,13 +2,7 @@ import React, { memo, ReactNode, useCallback, useEffect, useMemo, useRef, useSta
 import { useTheme, useMediaQuery, Button, IconButton, Tooltip } from '@mui/material';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
-import {
-  AssistantMessage,
-  UserMessage,
-  JargonClarificationMessage,
-  UnpackExplanationMessage,
-  CatchUpSummaryMessage,
-} from '../components/messages';
+import { AssistantMessage, UserMessage, UnpackExplanationMessage, CatchUpSummaryMessage } from '../components/messages';
 import { MessageInput } from './MessageInput';
 import { SlashCommand, createSlashCommandEnhancer } from './enhancers/slashCommandEnhancer';
 import {
@@ -368,11 +362,6 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
           return sourceText.length > 60 ? sourceText.substring(0, 60) + '...' : sourceText;
         })()
       : null;
-
-    // Jargon clarification messages
-    if (messageType === 'jargon_clarification') {
-      return <JargonClarificationMessage message={msg} />;
-    }
 
     if (messageType === 'catch_up_summary') {
       return <CatchUpSummaryMessage message={msg} onShowInTranscript={showableInTranscript(msg.body?.chunkIds)} />;

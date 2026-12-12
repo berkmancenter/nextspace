@@ -51,19 +51,18 @@ const formatTimeZone = (isoString?: string) => {
 };
 
 /**
- * The organizer-controlled features for the eventAssistant conversation type, kept in sync
- * with llm_engine/src/conversations/eventAssistant.ts. Participant-controlled features
- * (mindmap, visual, visualPreference, jargonFilter) are intentionally excluded — they aren't
- * organizer configuration.
+ * Organizer-controlled features, in display order. Participant-controlled ones (mindmap, visual,
+ * visualPreference) are left out because they aren't organizer configuration. Defaults come from
+ * the server's conversation type, so this page agrees with whichever backend is deployed.
  */
-const ORGANIZER_FEATURES: { name: string; label: string; default: boolean }[] = [
-  { name: 'moderatorSupport', label: 'Moderator Support', default: true },
-  { name: 'collectiveVoice', label: 'Collective Voice', default: true },
-  { name: 'catalyst', label: 'Catalyst', default: true },
-  { name: 'librarian', label: 'Reading Recommendations', default: true },
-  { name: 'seriesHistory', label: 'Series History', default: false },
-  { name: 'voiceOutput', label: 'Voice Responses', default: false },
-  { name: 'unpacker', label: 'Unpacker', default: false },
+const ORGANIZER_FEATURES: { name: string; label: string }[] = [
+  { name: 'moderatorSupport', label: 'Moderator Support' },
+  { name: 'collectiveVoice', label: 'Collective Voice' },
+  { name: 'catalyst', label: 'Catalyst' },
+  { name: 'librarian', label: 'Reading Recommendations' },
+  { name: 'seriesHistory', label: 'Series History' },
+  { name: 'voiceOutput', label: 'Voice Responses' },
+  { name: 'unpacker', label: 'Unpacker' },
 ];
 
 /**
@@ -352,7 +351,7 @@ export const EventDetails: React.FC<{
 
         <Subhead className="mt-4">Features</Subhead>
         {ORGANIZER_FEATURES.map(({ name, label }) => {
-          const enabled = isFeatureEnabled(name, conversationData.features, ORGANIZER_FEATURES);
+          const enabled = isFeatureEnabled(name, conversationData.features, conversationData.type?.features);
           return (
             <div
               key={name}
