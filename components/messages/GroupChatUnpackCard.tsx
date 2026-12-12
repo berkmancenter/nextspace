@@ -1,9 +1,11 @@
 import { FC, useId, useState } from 'react';
 import { People } from '@mui/icons-material';
+import { useMediaQuery, useTheme } from '@mui/material';
 import { PseudonymousMessage, UnpackExplanation } from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
 import { formatSaidAt } from '../../utils/unpackPassage';
 import { ExpandableQuote, UnpackVisualFigure } from './UnpackExplanationMessage';
+import { MediaLightbox } from '../MediaLightbox';
 
 interface GroupChatUnpackCardProps {
   message: PseudonymousMessage;
@@ -27,6 +29,9 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message, vis
   const saidAtId = useId();
   const visualId = useId();
   const [visualOpen, setVisualOpen] = useState(false);
+  const [fullSizeImage, setFullSizeImage] = useState<{ src: string; mimeType: string } | null>(null);
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   return (
     <div className="flex w-full max-w-[560px] flex-col items-start gap-1.5">
@@ -77,7 +82,23 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message, vis
             >
               See a visual
             </button>
-            <div id={visualId}>{visualOpen && <UnpackVisualFigure visual={visual} cardPostedAt={message.createdAt} />}</div>
+            <div id={visualId}>
+              {visualOpen && (
+                <UnpackVisualFigure
+                  visual={visual}
+                  cardPostedAt={message.createdAt}
+                  onImageClick={(src, mimeType) => setFullSizeImage({ src, mimeType })}
+                />
+              )}
+            </div>
+            <MediaLightbox
+              open={!!fullSizeImage}
+              onClose={() => setFullSizeImage(null)}
+              mediaType="image"
+              mediaSrc={fullSizeImage?.src ?? ''}
+              mimeType={fullSizeImage?.mimeType}
+              isMobile={isMobile}
+            />
           </div>
         )}
 

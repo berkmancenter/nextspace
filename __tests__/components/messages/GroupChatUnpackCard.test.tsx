@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { GroupChatUnpackCard } from '../../../components/messages/GroupChatUnpackCard';
@@ -236,6 +236,21 @@ describe('GroupChatUnpackCard', () => {
 
       expect(seeAVisual()).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it('opens the image full size and closes it again', async () => {
+      const user = userEvent.setup();
+      render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+      await user.click(seeAVisual());
+
+      await user.click(screen.getByRole('button', { name: /A curve of rulings losing influence over time/ }));
+
+      const viewer = screen.getByRole('dialog');
+      expect(viewer).toBeInTheDocument();
+
+      await user.click(within(viewer).getByRole('button', { name: 'Close lightbox' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
     it('says the visual is still being drawn when opened before it arrives', async () => {
