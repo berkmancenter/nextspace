@@ -28,7 +28,6 @@ const preview = {
     quote: 'Precedential weight concentrates in a few circuits.',
     whatTheyreSaying: "A ruling's influence comes from a few appeals courts.",
     whyItMatters: 'Lower courts lean on fewer precedents.',
-    terms: [],
     headline: 'Doctrinal half-life',
     visual: null,
   },

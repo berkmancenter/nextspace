@@ -16,7 +16,6 @@ const explanation: UnpackExplanation = {
   quote: 'Precedential weight concentrates in a few circuits, then decays under what we call doctrinal half-life.',
   whatTheyreSaying: "Most of a ruling's influence comes from a few appeals courts, and it fades at a steady rate.",
   whyItMatters: 'It explains why lower courts lean on a small set of rulings.',
-  terms: [],
   headline: 'What the speaker meant by "doctrinal half-life"',
   footer: 'Showy Alastor shared this explanation from Berkie.',
   text: 'Plain-text copy of the explanation.',

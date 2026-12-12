@@ -183,12 +183,14 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
     range,
     whatTheyreSaying,
     whyItMatters,
-    terms,
     destination,
     groupChatShare,
     sharingDisabled,
+    requestedAt,
   } = message.body as UnpackExplanation;
   const saidAt = `Said at ${formatSaidAt(passage.start)}`;
+  // Cards sent before the server recorded the request time only have their own post time
+  const askedAt = requestedAt ?? message.createdAt;
   // A share made on this visit is newer than what the card had when it loaded
   const earlierShareOutcome: UnpackShareOutcome | undefined =
     shareOutcome ?? (groupChatShare && { ok: true, ...groupChatShare });
@@ -199,7 +201,15 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
         data-testid="unpack-ask"
         className="self-end max-w-[90%] rounded-2xl bg-[#F3D5DA] px-4 py-3 text-sm text-gray-900"
       >
-        <p className="text-xs font-semibold uppercase tracking-wider mb-1 text-[#7F1D2D]">Unpack this</p>
+        <p className="text-xs font-semibold uppercase tracking-wider mb-1 text-[#7F1D2D]">
+          Unpack this
+          {askedAt && (
+            <>
+              {' '}
+              <span aria-hidden="true">·</span> {formatSaidAt(askedAt)}
+            </>
+          )}
+        </p>
         <ExpandableQuote quote={quote} as="p" toggleClassName="mt-1 text-[#7F1D2D]" />
       </div>
 
@@ -232,20 +242,6 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
           <h3 className={headingClassName}>Why it matters here</h3>
           <p>{whyItMatters}</p>
         </section>
-
-        {terms.length > 0 && (
-          <section className="px-4 py-3 bg-white border-t border-[#D1C4E9] border-l-[3px] border-l-[#7B78E5]">
-            <h3 className={headingClassName}>Terms in this passage</h3>
-            <dl className="flex flex-col gap-2">
-              {terms.map(({ term, text }, index) => (
-                <div key={`${term}-${index}`}>
-                  <dt className="font-semibold">{term}</dt>
-                  <dd>{text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
 
         {onShareToGroupChat && message.id && destination === 'privateChat' && (
           <ShareToGroupChat

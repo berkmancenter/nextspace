@@ -2185,7 +2185,6 @@ describe('AssistantChatPanel', () => {
         quote: 'Courts read the Fourth Amendment narrowly.',
         whatTheyreSaying: 'The speaker says courts give phone records less protection.',
         whyItMatters: 'This is why the talk focuses on records.',
-        terms: [],
         text: 'Plain-text copy',
       },
       bodyType: 'json',

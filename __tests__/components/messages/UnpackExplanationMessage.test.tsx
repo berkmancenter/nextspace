@@ -53,10 +53,34 @@ describe('UnpackExplanationMessage', () => {
     const ask = screen.getByTestId('unpack-ask');
     const explanation = screen.getByTestId('unpack-explanation');
 
-    expect(within(ask).getByText('Unpack this')).toBeInTheDocument();
+    expect(within(ask).getByText(/^Unpack this/)).toBeInTheDocument();
     expect(within(ask).getByText(quote)).toBeInTheDocument();
     expect(within(explanation).queryByText(quote)).not.toBeInTheDocument();
     expect(ask.compareDocumentPosition(explanation)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('labels the request with when the participant pressed Send, not when the passage was said', () => {
+    const sentAt = new Date(2025, 9, 17, 10, 51, 30).toISOString();
+
+    render(<UnpackExplanationMessage message={makeExplanationMessage({ requestedAt: sentAt })} />);
+
+    const label = within(screen.getByTestId('unpack-ask')).getByText(/^Unpack this/);
+    expect(label.textContent).toMatch(/^Unpack this · 10:51\sAM$/);
+  });
+
+  it("falls back to the card's own time for a card saved before the request time was recorded", () => {
+    const cardPostedAt = new Date(2025, 9, 17, 10, 52, 0).toISOString();
+
+    render(<UnpackExplanationMessage message={{ ...makeExplanationMessage(), createdAt: cardPostedAt }} />);
+
+    const label = within(screen.getByTestId('unpack-ask')).getByText(/^Unpack this/);
+    expect(label.textContent).toMatch(/^Unpack this · 10:52\sAM$/);
+  });
+
+  it('gives a screen reader the quote once, in the request and not again in the card', () => {
+    render(<UnpackExplanationMessage message={makeExplanationMessage()} />);
+
+    expect(screen.getAllByText(/Courts read the Fourth Amendment narrowly/)).toHaveLength(1);
   });
 
   it('says when the passage was said at the top of the explanation', () => {
@@ -81,39 +105,18 @@ describe('UnpackExplanationMessage', () => {
     expect(screen.getByText('This is why the talk focuses on records rather than wiretaps.')).toBeInTheDocument();
   });
 
-  it('lists each term with its explanation', () => {
+  it('shows no terms section, even on a card saved while the AI answer still listed terms', () => {
     render(<UnpackExplanationMessage message={makeExplanationMessage()} />);
-
-    expect(screen.getByRole('heading', { name: 'Terms in this passage' })).toBeInTheDocument();
-    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Fourth Amendment', 'Metadata']);
-    expect(screen.getAllByRole('definition').map((definition) => definition.textContent)).toEqual([
-      'The part of the US Constitution that limits when the government can search people and their things.',
-      'Information about a call, like who called whom and when, but not what was said.',
-    ]);
-  });
-
-  it('leaves out the terms section when the passage has no specialist terms', () => {
-    render(<UnpackExplanationMessage message={makeExplanationMessage({ terms: [] })} />);
 
     expect(screen.queryByRole('heading', { name: 'Terms in this passage' })).not.toBeInTheDocument();
     expect(screen.queryByRole('term')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Fourth Amendment\b.*US Constitution/)).not.toBeInTheDocument();
   });
 
   it('adds no note about checking claims under the card', () => {
     render(<UnpackExplanationMessage message={makeExplanationMessage()} />);
 
     expect(screen.queryByText(/check whether the claim is correct/)).not.toBeInTheDocument();
-  });
-
-  it('shows every term when the same term appears twice', () => {
-    const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const term = { term: 'Metadata', text: 'Information about a call.' };
-
-    render(<UnpackExplanationMessage message={makeExplanationMessage({ terms: [term, term] })} />);
-
-    expect(screen.getAllByRole('term')).toHaveLength(2);
-    expect(logError.mock.calls.flat().map(String).join(' ')).not.toContain('same key');
-    logError.mockRestore();
   });
 
   it("cuts a long quote in the participant's request after a whole word", () => {

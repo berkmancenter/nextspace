@@ -2572,7 +2572,6 @@ describe('GroupChatPanel', () => {
         quote: 'Precedent decays under what we call doctrinal half-life.',
         whatTheyreSaying: "A ruling's influence fades at a steady rate.",
         whyItMatters: 'It explains why lower courts lean on a few rulings.',
-        terms: [],
         headline: 'What the speaker meant by "doctrinal half-life"',
         footer: 'A participant asked Berkie to share this.',
         text: 'Plain-text copy.',

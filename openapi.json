@@ -6818,22 +6818,6 @@
           }
         }
       },
-      "UnpackTerm": {
-        "type": "object",
-        "required": [
-          "term",
-          "text"
-        ],
-        "properties": {
-          "term": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string",
-            "description": "Plain-language explanation of the term."
-          }
-        }
-      },
       "UnpackExplanation": {
         "type": "object",
         "description": "Message body (bodyType \"json\") the event assistant posts with an explanation of a passage a participant highlighted. It comes from the send endpoint (Private Chat) or the share endpoint (Group Chat). A share posts under the sharing participant's pseudonym. Once 3 people have sent asks touching the same transcript chunk, the assistant posts that whole chunk's explanation to Group Chat itself (`fromAgent` true), naming nobody who asked; it carries `askCount`.",
@@ -6846,7 +6830,6 @@
           "quote",
           "whatTheyreSaying",
           "whyItMatters",
-          "terms",
           "text"
         ],
         "properties": {
@@ -6904,19 +6887,17 @@
           "whyItMatters": {
             "type": "string"
           },
-          "terms": {
-            "type": "array",
-            "description": "Specialist terms in the passage. Empty when there are none.",
-            "items": {
-              "$ref": "#/components/schemas/UnpackTerm"
-            }
-          },
           "headline": {
             "type": "string",
             "description": "Short title for sharing the explanation with the room. Passage cards only."
           },
           "range": {
             "$ref": "#/components/schemas/UnpackSelection"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Private Chat cards only. When the participant pressed Send, for the request bubble drawn above the card. The card can post later, while the explanation is still being written. Missing on cards sent before this field existed; use the message's createdAt then."
           },
           "footer": {
             "type": "string",
@@ -7157,7 +7138,6 @@
               "quote",
               "whatTheyreSaying",
               "whyItMatters",
-              "terms",
               "headline",
               "visual"
             ],
@@ -7197,13 +7177,6 @@
               },
               "whyItMatters": {
                 "type": "string"
-              },
-              "terms": {
-                "type": "array",
-                "description": "At most three specialist terms. Empty when there are none.",
-                "items": {
-                  "$ref": "#/components/schemas/UnpackTerm"
-                }
               },
               "headline": {
                 "type": "string"
@@ -7249,7 +7222,7 @@
       },
       "UnpackAskCount": {
         "type": "object",
-        "description": "How many different people sent an ask touching one transcript chunk, to any destination. Previews nobody sent and Catch me up asks don't count. Never says who asked.",
+        "description": "How many different people sent an ask touching one transcript chunk, to any destination, counting only asks whose card has posted. Previews nobody sent and Catch me up asks don't count. Never says who asked.",
         "required": [
           "chunkId",
           "count",
@@ -7271,7 +7244,7 @@
       },
       "UnpackCountEvent": {
         "type": "object",
-        "description": "Payload of the `unpack:count` websocket event, sent to everyone in the transcript channel's room each time an ask's card is posted, once per chunk the ask touches. It carries the chunk's new count, never who asked. To show how many others asked, subtract one when the preview's askCounts said `youAsked`, or after this client's own send.",
+        "description": "Payload of the `unpack:count` websocket event, sent to everyone in the transcript channel's room each time an ask's card is posted, once per chunk the ask touches. It carries the chunk's new count, never who asked. To show how many others asked, subtract one when the preview's askCounts said `youAsked`, or after this client's own send. A chunk's count never goes down, but these events can arrive out of order, and a preview's askCounts can be older than an event already received, so keep the larger count.",
         "required": [
           "chunkId",
           "count"

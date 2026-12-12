@@ -3409,7 +3409,6 @@ describe('EventAssistantRoom', () => {
         quote: 'Precedential weight concentrates in a few circuits.',
         whatTheyreSaying: "A ruling's influence comes from a few appeals courts.",
         whyItMatters: 'It explains why lower courts lean on a few rulings.',
-        terms: [],
         headline: 'Where precedent gets its weight',
         footer: 'A participant asked Berkie to share this.',
         text: 'Plain-text copy',

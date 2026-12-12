@@ -54,7 +54,6 @@ const preview = {
     whatTheyreSaying:
       "A ruling's influence mostly comes from a few appeals courts. It fades at a steady rate. The speaker calls that rate doctrinal half-life.",
     whyItMatters: 'Lower courts lean on fewer precedents.',
-    terms: [],
     headline: 'Doctrinal half-life',
     visual: null,
   },
