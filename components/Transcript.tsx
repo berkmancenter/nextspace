@@ -50,7 +50,7 @@ import {
 interface TranscriptProps {
   /** The time range to focus on in the transcript */
   focusTimeRange?: { start: Date; end: Date } | null;
-  /** Scrolls to this passage, highlights it and moves keyboard focus to it, such as for a card's "Show in transcript". */
+  /** Scrolls to this passage, highlights it and moves keyboard focus to it, such as for a card's "Show in transcript". Null drops the highlight. */
   focusPassage?: TranscriptFocus | null;
   /**
    * Passages this participant sent to Private Chat, labeled "Unpacked" and underlined. Never anyone else's.
@@ -706,7 +706,10 @@ export function Transcript(props: TranscriptProps) {
   }, [isOpen, handleScroll]);
 
   useEffect(() => {
-    if (!props.focusPassage) return;
+    if (!props.focusPassage) {
+      setShownFocus(null);
+      return;
+    }
     if (!isOpen) setIsOpen(true);
     closeUnpackQuietly();
     setShownFocus(props.focusPassage);

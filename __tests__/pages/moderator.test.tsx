@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { act } from 'react';
 import { useRouter } from 'next/router';
@@ -28,7 +29,13 @@ jest.mock('../../components/Transcript', () => ({
 
 // The transcript's own loading is covered by useTranscriptChunks' tests, like its rendering is by Transcript's.
 jest.mock('../../hooks/useTranscriptChunks', () => ({
-  useTranscriptChunks: jest.fn(() => ({ chunks: [], historyLoaded: false, transcriptActive: false, listen: jest.fn() })),
+  useTranscriptChunks: jest.fn(() => ({
+    chunks: [],
+    historyLoaded: false,
+    transcriptActive: false,
+    askCounts: {},
+    listen: jest.fn(),
+  })),
 }));
 
 jest.mock('../../utils', () => ({
@@ -65,6 +72,8 @@ jest.mock('../../utils/Helpers', () => ({
     type: { name: 'eventAssistant' },
   }),
   resolveConversationBotName: jest.fn((_conversation, configBotName) => configBotName),
+  isFeatureEnabled: (...args: unknown[]) => jest.requireActual('../../utils/Helpers').isFeatureEnabled(...args),
+  parseMessageBody: (...args: unknown[]) => jest.requireActual('../../utils/Helpers').parseMessageBody(...args),
 }));
 
 // Mock useSessionJoin
@@ -179,6 +188,8 @@ describe('ModeratorScreen', () => {
       },
     },
   ];
+
+  const socketHandler = (event: string) => mockSocket.on.mock.calls.filter(([name]: [string]) => name === event).at(-1)?.[1];
 
   const mockConversation = {
     name: 'Test Event',
@@ -952,6 +963,201 @@ describe('ModeratorScreen', () => {
       });
 
       expect(screen.getByTestId('bot-name-probe')).toHaveTextContent('Berkie');
+    });
+  });
+
+  describe('passages people asked Berkie about', () => {
+    const askedPassage = {
+      chunkId: 'chunk-1',
+      createdAt: '2025-10-17T13:51:00.000Z',
+      text: 'The strong force acts between quarks.',
+      count: 4,
+      groupChat: 'posted',
+    };
+    const unpackerOn = {
+      ...mockConversation,
+      features: [...mockConversation.features, { name: 'unpacker', enabled: true }],
+    };
+
+    const respondWith = (conversation: object) =>
+      (RetrieveData as jest.Mock).mockImplementation((url: string) => {
+        if (url.startsWith('conversations/')) return Promise.resolve(conversation);
+        if (url.startsWith('unpack/')) return Promise.resolve({ passages: [askedPassage] });
+        return Promise.resolve(mockMessages);
+      });
+
+    const bar = () => screen.findByRole('button', { name: /Passages people asked Berkie about/ });
+
+    beforeEach(() => sessionStorage.clear());
+    afterEach(() => (GetChannelPasscode as jest.Mock).mockReturnValue('mock-passcode'));
+
+    it('shows the bar when the Unpacker is on, loading the list with the moderator passcode', async () => {
+      respondWith(unpackerOn);
+
+      render(<ModeratorScreen authType={'user'} />);
+
+      expect(await bar()).toHaveAttribute('aria-expanded', 'false');
+      await waitFor(() =>
+        expect(within(screen.getByRole('region', { name: /Passages people/ })).getByText('1')).toBeInTheDocument(),
+      );
+      expect(RetrieveData).toHaveBeenCalledWith(
+        `unpack/${CONVERSATION_ID}/asked-passages?channel=moderator,mock-passcode`,
+        expect.any(String),
+      );
+    });
+
+    it('leaves the bar out when the Unpacker is off', async () => {
+      respondWith(mockConversation);
+
+      await act(async () => {
+        render(<ModeratorScreen authType={'user'} />);
+      });
+
+      await waitFor(() => expect(screen.getByText('Test insight')).toBeInTheDocument());
+      expect(screen.queryByRole('region', { name: /Passages people/ })).not.toBeInTheDocument();
+      expect(RetrieveData).not.toHaveBeenCalledWith(expect.stringMatching(/^unpack\//), expect.anything());
+    });
+
+    it('leaves the bar out when the link has no transcript channel, since nothing would show the passages', async () => {
+      respondWith(unpackerOn);
+      (GetChannelPasscode as jest.Mock).mockImplementation((name: string) =>
+        name === 'transcript' ? null : 'mock-passcode',
+      );
+
+      await act(async () => {
+        render(<ModeratorScreen authType={'user'} />);
+      });
+
+      await waitFor(() => expect(screen.getByText('Test insight')).toBeInTheDocument());
+      expect(screen.queryByRole('region', { name: /Passages people/ })).not.toBeInTheDocument();
+      expect(RetrieveData).not.toHaveBeenCalledWith(expect.stringMatching(/^unpack\//), expect.anything());
+    });
+
+    it('treats an event with an end time and no active flag as ended', async () => {
+      respondWith({ ...unpackerOn, active: undefined, endTime: '2025-10-17T15:00:00.000Z' });
+
+      render(<ModeratorScreen authType={'user'} />);
+
+      await waitFor(async () => expect(await bar()).toHaveAttribute('aria-expanded', 'true'));
+    });
+
+    it('switches to the ended wording when the event ends with the page open, and back if it starts again', async () => {
+      const user = userEvent.setup();
+      respondWith(unpackerOn);
+      render(<ModeratorScreen authType={'user'} />);
+      await user.click(await bar());
+      await screen.findByText(/2 or more people asked Berkie to unpack/);
+
+      act(() => socketHandler('conversation:stopped')({ conversationId: CONVERSATION_ID }));
+
+      expect(screen.getByText(/The event has ended. These are the final counts/)).toBeInTheDocument();
+      act(() => socketHandler('conversation:started')({ conversationId: CONVERSATION_ID }));
+      expect(screen.getByText(/2 or more people asked Berkie to unpack/)).toBeInTheDocument();
+    });
+
+    it('opens the drawer by default once the event has ended', async () => {
+      respondWith({ ...unpackerOn, active: false, endTime: '2025-10-17T15:00:00.000Z' });
+
+      render(<ModeratorScreen authType={'user'} />);
+
+      await waitFor(async () => expect(await bar()).toHaveAttribute('aria-expanded', 'true'));
+    });
+
+    it('focuses the transcript on a passage when its row is selected, and an insight card clears the selection', async () => {
+      const user = userEvent.setup();
+      respondWith(unpackerOn);
+      render(<ModeratorScreen authType={'user'} />);
+      await user.click(await bar());
+      const row = await screen.findByRole('button', { name: /4 people asked/ });
+
+      await user.click(row);
+
+      expect(Transcript).toHaveBeenLastCalledWith(
+        expect.objectContaining({ focusPassage: { requestId: 1, chunkIds: ['chunk-1'] }, focusTimeRange: null }),
+        undefined,
+      );
+      expect(row).toHaveAttribute('aria-current', 'true');
+      await user.click(row);
+      expect(Transcript).toHaveBeenLastCalledWith(
+        expect.objectContaining({ focusPassage: { requestId: 2, chunkIds: ['chunk-1'] } }),
+        undefined,
+      );
+
+      await user.click(screen.getByText('Test insight'));
+
+      expect(row).not.toHaveAttribute('aria-current');
+      expect(Transcript).toHaveBeenLastCalledWith(expect.objectContaining({ focusPassage: null }), undefined);
+    });
+  });
+
+  describe('insight feed scrolling', () => {
+    const newInsight = {
+      id: '5',
+      pseudonym: 'Back Channel Insights Agent',
+      createdAt: '2025-10-17T12:20:00Z',
+      channels: ['moderator'],
+      body: {
+        insights: [{ value: 'Newest insight', source: 'ai' }],
+        timestamp: { start: '2025-10-17T12:15:00Z', end: '2025-10-17T12:20:00Z' },
+      },
+    };
+
+    const sizeFeed = (feed: HTMLElement, sizes: { scrollHeight: number; clientHeight: number }) => {
+      Object.defineProperty(feed, 'scrollHeight', { value: sizes.scrollHeight, configurable: true });
+      Object.defineProperty(feed, 'clientHeight', { value: sizes.clientHeight, configurable: true });
+    };
+
+    const renderFeedScrolledTo = async (scrollTop: number) => {
+      await act(async () => {
+        render(<ModeratorScreen authType={'user'} />);
+      });
+      await screen.findByText('Test insight');
+      const feed = document.getElementById('scroll-view')!;
+      sizeFeed(feed, { scrollHeight: 1000, clientHeight: 400 });
+      Object.defineProperty(feed, 'scrollTop', { value: scrollTop, writable: true, configurable: true });
+      fireEvent.scroll(feed);
+      return feed;
+    };
+
+    afterEach(() => {
+      delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    });
+
+    it('brings a new card into view when the moderator is reading the newest ones', async () => {
+      const feed = await renderFeedScrolledTo(600);
+      sizeFeed(feed, { scrollHeight: 1200, clientHeight: 400 });
+
+      act(() => socketHandler('message:new')(newInsight));
+
+      await screen.findByText('Newest insight');
+      expect(feed.scrollTop).toBe(1200);
+    });
+
+    it('leaves the feed where it is when the moderator has scrolled up', async () => {
+      const feed = await renderFeedScrolledTo(100);
+      sizeFeed(feed, { scrollHeight: 1200, clientHeight: 400 });
+
+      act(() => socketHandler('message:new')(newInsight));
+
+      await screen.findByText('Newest insight');
+      expect(feed.scrollTop).toBe(100);
+    });
+
+    it('keeps the newest cards in view when the feed gets shorter, such as when the drawer opens', async () => {
+      let resized: () => void = () => {};
+      (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      };
+      const feed = await renderFeedScrolledTo(600);
+      sizeFeed(feed, { scrollHeight: 1000, clientHeight: 250 });
+
+      act(() => resized());
+
+      expect(feed.scrollTop).toBe(1000);
     });
   });
 });

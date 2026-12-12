@@ -5494,6 +5494,69 @@
         }
       }
     },
+    "/unpack/{conversationId}/asked-passages": {
+      "get": {
+        "summary": "List the passages several people asked about",
+        "description": "Returns every transcript chunk in the event that 2 or more different people sent an Unpacker ask about, with how many asked and whether an Unpacker post about it is in Group Chat. Counts only: it never says who asked. Keep the list current with the `unpack:count` event in the transcript channel's room and the `unpack:groupPost` event in the moderator channel's room. Returns an empty list when the Unpacker is off.\n",
+        "tags": [
+          "Unpack"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": true,
+            "description": "Channel credential as `<name>,<passcode>`, repeated once per channel. One must be the event's moderator channel, e.g. `moderator,ab12cd34`.\n",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The passages, most asked first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnpackAskedPassages"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "No valid moderator passcode was presented (reason moderatorPasscodeRequired). Also returned for an event with no moderator channel and for an ID that matches no event, so callers can't probe for events.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnpackError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/user/{userId}": {
       "get": {
         "summary": "Retrieve a user by ID",
@@ -7249,7 +7312,7 @@
       },
       "UnpackAskCount": {
         "type": "object",
-        "description": "How many different people sent an ask touching one transcript chunk, to any destination. Previews nobody sent and Catch me up asks don't count. Never says who asked.",
+        "description": "How many different people sent an ask touching one transcript chunk, to any destination, counting only asks whose card has posted. Previews nobody sent and Catch me up asks don't count. Never says who asked.",
         "required": [
           "chunkId",
           "count",
@@ -7271,7 +7334,7 @@
       },
       "UnpackCountEvent": {
         "type": "object",
-        "description": "Payload of the `unpack:count` websocket event, sent to everyone in the transcript channel's room each time an ask's card is posted, once per chunk the ask touches. It carries the chunk's new count, never who asked. To show how many others asked, subtract one when the preview's askCounts said `youAsked`, or after this client's own send.",
+        "description": "Payload of the `unpack:count` websocket event, sent to everyone in the transcript channel's room each time an ask's card is posted, once per chunk the ask touches. It carries the chunk's new count, never who asked. To show how many others asked, subtract one when the preview's askCounts said `youAsked`, or after this client's own send. A chunk's count never goes down, but these events can arrive out of order, and a preview's askCounts can be older than an event already received, so keep the larger count.",
         "required": [
           "chunkId",
           "count"
@@ -7283,6 +7346,84 @@
           "count": {
             "type": "integer",
             "minimum": 1
+          }
+        }
+      },
+      "UnpackGroupChatStatus": {
+        "type": "string",
+        "enum": [
+          "posted",
+          "hidden"
+        ],
+        "description": "Whether an Unpacker post about a chunk is in Group Chat. `posted` when any post covering the chunk is visible, whether the assistant posted it automatically or a participant shared it. `hidden` when a moderator hid every such post, on its own or by hiding all of its author's messages."
+      },
+      "UnpackAskedPassage": {
+        "type": "object",
+        "description": "One transcript chunk that 2 or more people sent an ask about. Never says who asked.",
+        "required": [
+          "chunkId",
+          "createdAt",
+          "text",
+          "count",
+          "groupChat"
+        ],
+        "properties": {
+          "chunkId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the chunk was saved, the time the live transcript shows and focuses on."
+          },
+          "text": {
+            "type": "string",
+            "description": "The whole chunk, as saved in the transcript."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "Counted the same way as `unpack:count`, so the two always agree."
+          },
+          "groupChat": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnpackGroupChatStatus"
+              }
+            ],
+            "description": "Null when no Unpacker post in Group Chat covers the chunk."
+          }
+        }
+      },
+      "UnpackAskedPassages": {
+        "type": "object",
+        "required": [
+          "passages"
+        ],
+        "properties": {
+          "passages": {
+            "type": "array",
+            "description": "Most asked first; between equal counts, the most recent chunk first.",
+            "items": {
+              "$ref": "#/components/schemas/UnpackAskedPassage"
+            }
+          }
+        }
+      },
+      "UnpackGroupPostEvent": {
+        "type": "object",
+        "description": "Payload of the `unpack:groupPost` websocket event, sent to the moderator channel's room when an Unpacker post lands in Group Chat, and when a moderator hides or unhides one, once per chunk the post covers. It carries the chunk's Group Chat status after the change, which accounts for any other post covering it.",
+        "required": [
+          "chunkId",
+          "status"
+        ],
+        "properties": {
+          "chunkId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UnpackGroupChatStatus"
           }
         }
       },

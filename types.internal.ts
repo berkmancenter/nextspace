@@ -1,5 +1,6 @@
 import { components, operations } from './types';
 import type { ReactNode } from 'react';
+import type { Socket } from 'socket.io-client';
 
 /**
  * Authentication type for user sessions
@@ -668,6 +669,36 @@ export type UnpackExplanation = components['schemas']['UnpackExplanation'];
 export type UnpackAskCount = components['schemas']['UnpackAskCount'];
 /** Websocket `unpack:count`: how many people have now sent an ask about one transcript chunk. */
 export type UnpackCountEvent = components['schemas']['UnpackCountEvent'];
+export type AskedPassage = components['schemas']['UnpackAskedPassage'];
+export type AskedPassagesResponse = components['schemas']['UnpackAskedPassages'];
+export type UnpackGroupPostEvent = components['schemas']['UnpackGroupPostEvent'];
+export type AskedPassagesStatus = 'loading' | 'failed' | 'ready';
+/** The latest `unpack:groupPost` status for each chunk, by chunk ID. */
+export type GroupChatUpdates = Record<string, UnpackGroupPostEvent['status']>;
+
+export interface UseAskedPassagesParams {
+  /** Must already be in the moderator channel's room, where `unpack:groupPost` arrives. */
+  socket: Socket | null;
+  conversationId: string;
+  moderatorPasscode: string;
+  /** Whether the event's Unpacker is on. Nothing loads while it is off. */
+  enabled: boolean;
+  transcript: TranscriptFeed;
+  /** From useSessionJoin. A new value loads the list again to fill the gap the socket missed. */
+  lastReconnectTime?: number | null;
+}
+
+export interface AskedPassagesProps {
+  conversationId: string;
+  status: AskedPassagesStatus;
+  /** Most asked first. */
+  passages: AskedPassage[];
+  onRetry: () => void;
+  /** Decides whether the drawer starts open, until the moderator opens or closes it in this tab. */
+  eventEnded: boolean;
+  selectedChunkId: string | null;
+  onSelect: (passage: AskedPassage) => void;
+}
 
 /** The text of one transcript chunk as shown on the page, which is also what the server's offsets point into. */
 export interface TranscriptChunkText {

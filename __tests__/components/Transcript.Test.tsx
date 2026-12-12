@@ -2791,6 +2791,15 @@ describe('Transcript', () => {
         expect(marksIn('u1')).toEqual([]);
       });
 
+      it('drops the highlight when the page withdraws the passage', async () => {
+        const { rerender } = await renderThenFocus({ requestId: 1, ...cardPassage });
+        await waitFor(() => expect(marksIn('u1')).toEqual([FIRST_SENTENCE]));
+
+        rerender(<Transcript {...baseProps} unpack={{}} focusPassage={null} />);
+
+        expect(marksIn('u1')).toEqual([]);
+      });
+
       it('has no accessibility violations with a passage highlighted', async () => {
         await renderThenFocus({ requestId: 1, ...cardPassage });
         await waitFor(() => expect(chunkById('u1')).toHaveFocus());
