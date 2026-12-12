@@ -2572,7 +2572,6 @@ describe('GroupChatPanel', () => {
         quote: 'Precedent decays under what we call doctrinal half-life.',
         whatTheyreSaying: "A ruling's influence fades at a steady rate.",
         whyItMatters: 'It explains why lower courts lean on a few rulings.',
-        terms: [],
         headline: 'What the speaker meant by "doctrinal half-life"',
         footer: 'A participant asked Berkie to share this.',
         text: 'Plain-text copy.',
@@ -2596,6 +2595,40 @@ describe('GroupChatPanel', () => {
 
       expect(screen.getByRole('article', { name: /^Shared Berkie's explanation/ })).toBeInTheDocument();
       expect(screen.getByText('"Precedent decays under what we call doctrinal half-life."')).toBeInTheDocument();
+    });
+
+    it('draws a visual inside its post, behind "See a visual", never as a message of its own', async () => {
+      const post = { ...unpackPost, body: { ...unpackPost.body, expectsVisual: true } };
+      const visual = {
+        id: 'visual-1',
+        pseudonym: 'Berkie',
+        createdAt: '2025-10-17T12:00:20Z',
+        bodyType: 'multimodal',
+        body: {
+          type: 'unpack_visual',
+          sourceMessage: 'unpack-post-1',
+          status: 'drawn',
+          media: [{ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' }],
+          altText: 'A curve of rulings losing influence',
+          text: 'Visual for the explanation above: A curve of rulings losing influence',
+        },
+        channels: ['chat'],
+        conversation: 'conv-1',
+        pseudonymId: 'agent-1',
+        fromAgent: true,
+        pause: false,
+        visible: true,
+        upVotes: [],
+        downVotes: [],
+      };
+      render(<GroupChatPanel {...baseProps} messages={[post, visual]} />);
+
+      expect(screen.queryByText(/Visual for the explanation above/)).not.toBeInTheDocument();
+      expect(screen.getAllByText('Berkie')).toHaveLength(1);
+
+      await userEvent.click(screen.getByRole('button', { name: 'See a visual' }));
+
+      expect(screen.getByRole('img', { name: 'A curve of rulings losing influence' })).toBeInTheDocument();
     });
 
     it("shows the assistant's automatic post under the assistant's name, saying how many people asked", () => {

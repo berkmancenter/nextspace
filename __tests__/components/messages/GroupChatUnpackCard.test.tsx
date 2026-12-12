@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { GroupChatUnpackCard } from '../../../components/messages/GroupChatUnpackCard';
@@ -16,7 +16,6 @@ const explanation: UnpackExplanation = {
   quote: 'Precedential weight concentrates in a few circuits, then decays under what we call doctrinal half-life.',
   whatTheyreSaying: "Most of a ruling's influence comes from a few appeals courts, and it fades at a steady rate.",
   whyItMatters: 'It explains why lower courts lean on a small set of rulings.',
-  terms: [],
   headline: 'What the speaker meant by "doctrinal half-life"',
   footer: 'Showy Alastor shared this explanation from Berkie.',
   text: 'Plain-text copy of the explanation.',
@@ -178,6 +177,97 @@ describe('GroupChatUnpackCard', () => {
 
     it('has no accessibility violations', async () => {
       const { container } = render(<GroupChatUnpackCard message={automaticPost()} />);
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+  describe('visual', () => {
+    const visual: PseudonymousMessage = {
+      id: 'visual-1',
+      pseudonym: 'Berkie',
+      pseudonymId: 'agent-1',
+      createdAt: '2025-10-17T10:44:20Z',
+      bodyType: 'multimodal',
+      body: {
+        type: 'unpack_visual',
+        sourceMessage: 'post-1',
+        status: 'drawn',
+        media: [{ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' }],
+        altText: 'A curve of rulings losing influence over time',
+        text: 'Visual for the explanation above: A curve of rulings losing influence over time',
+      },
+      channels: ['chat'],
+      conversation: 'conv-1',
+      fromAgent: true,
+      pause: false,
+      visible: true,
+      upVotes: [],
+      downVotes: [],
+    };
+    const seeAVisual = () => screen.getByRole('button', { name: 'See a visual' });
+
+    it('offers no visual when the post expects none', () => {
+      render(<GroupChatUnpackCard message={makeMessage()} visual={visual} />);
+
+      expect(screen.queryByRole('button', { name: 'See a visual' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the visual closed until asked, between the plain words and why it matters', () => {
+      render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+
+      expect(seeAVisual()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      const plainWords = screen.getByRole('heading', { name: 'In plain words' });
+      const whyItMatters = screen.getByRole('heading', { name: 'Why it matters here' });
+      expect(plainWords.compareDocumentPosition(seeAVisual())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(seeAVisual().compareDocumentPosition(whyItMatters)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('opens the image in place and closes it again', async () => {
+      const user = userEvent.setup();
+      render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+
+      await user.click(seeAVisual());
+
+      expect(seeAVisual()).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('img', { name: 'A curve of rulings losing influence over time' })).toBeInTheDocument();
+
+      await user.click(seeAVisual());
+
+      expect(seeAVisual()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it('opens the image full size and closes it again', async () => {
+      const user = userEvent.setup();
+      render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+      await user.click(seeAVisual());
+
+      await user.click(screen.getByRole('button', { name: /A curve of rulings losing influence over time/ }));
+
+      const viewer = screen.getByRole('dialog');
+      expect(viewer).toBeInTheDocument();
+
+      await user.click(within(viewer).getByRole('button', { name: 'Close lightbox' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('says the visual is still being drawn when opened before it arrives', async () => {
+      const user = userEvent.setup();
+      const justPosted = { ...makeMessage({ expectsVisual: true }), createdAt: new Date().toISOString() };
+      render(<GroupChatUnpackCard message={justPosted} />);
+
+      await user.click(seeAVisual());
+
+      expect(screen.getByRole('status')).toHaveTextContent('Berkie is drawing a visual…');
+    });
+
+    it('has no accessibility violations with the visual open', async () => {
+      const user = userEvent.setup();
+      const { container } = render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+
+      await user.click(seeAVisual());
 
       expect(await axe(container)).toHaveNoViolations();
     });

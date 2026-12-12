@@ -9,6 +9,7 @@ import {
   UnpackErrorCopy,
   UnpackErrorReason,
   UnpackSelection,
+  UnpackVisualMessage,
   WidenedPassage,
 } from '../types.internal';
 
@@ -23,6 +24,12 @@ export const UNPACK_CONFIRMATION_CLOSE_MS = 10 * 1000;
 
 /** Shorter selections are usually a stray double-click on one word, not a request. */
 export const UNPACK_MIN_WORDS = 3;
+
+/**
+ * The server stops waiting on the image model after 90 seconds, so a card still drawing after this lost its drawing
+ * to a server restart and would otherwise say "drawing" forever.
+ */
+export const UNPACK_VISUAL_GIVE_UP_MS = 3 * 60 * 1000;
 
 const PREVIEW_MAX_CHARACTERS = 240;
 
@@ -340,3 +347,33 @@ export function othersAskedCount(
 }
 
 export const othersAskedLabel = (others: number) => (others === 1 ? '1 other asked' : `${others} others asked`);
+
+/**
+ * The visual's body, or null when the message isn't an Unpacker visual. Text is read as JSON only when its body type
+ * is json: the server refuses card bodies from participants only in that case, so any other text could be a forgery.
+ */
+export function unpackVisualBody(message: PseudonymousMessage): UnpackVisualMessage | null {
+  let body: unknown = message.body;
+  if (typeof body === 'string') {
+    if (message.bodyType !== 'json') return null;
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return null;
+    }
+  }
+  const isVisual = !!body && typeof body === 'object' && (body as { type?: unknown }).type === 'unpack_visual';
+  return isVisual ? (body as UnpackVisualMessage) : null;
+}
+
+export const isUnpackVisual = (message: PseudonymousMessage): boolean => unpackVisualBody(message) !== null;
+
+/** Each Unpacker visual among these messages, keyed by the ID of the card it belongs to. */
+export function indexUnpackVisuals(messages: PseudonymousMessage[]): Map<string, PseudonymousMessage> {
+  const visuals = new Map<string, PseudonymousMessage>();
+  messages.forEach((message) => {
+    const body = unpackVisualBody(message);
+    if (body) visuals.set(body.sourceMessage, message);
+  });
+  return visuals;
+}

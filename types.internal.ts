@@ -666,6 +666,7 @@ export type UnpackPreview = components['schemas']['UnpackPreview'];
 export type UnpackPreviewExplanation = UnpackPreview['explanation'];
 export type UnpackErrorReason = NonNullable<components['schemas']['UnpackError']['reason']>;
 export type UnpackExplanation = components['schemas']['UnpackExplanation'];
+export type UnpackVisualMessage = components['schemas']['UnpackVisualMessage'];
 export type UnpackAskCount = components['schemas']['UnpackAskCount'];
 /** Websocket `unpack:count`: how many people have now sent an ask about one transcript chunk. */
 export type UnpackCountEvent = components['schemas']['UnpackCountEvent'];

@@ -2,13 +2,20 @@ import { FC, forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { People } from '@mui/icons-material';
 import {
   MessageProps,
+  PseudonymousMessage,
   TranscriptPassageRef,
   UnpackExplanation,
   UnpackShareOutcome,
   UnpackShareState,
 } from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
-import { formatSaidAt, shortenQuote, unpackShareErrorCopy } from '../../utils/unpackPassage';
+import {
+  formatSaidAt,
+  shortenQuote,
+  UNPACK_VISUAL_GIVE_UP_MS,
+  unpackShareErrorCopy,
+  unpackVisualBody,
+} from '../../utils/unpackPassage';
 
 interface UnpackExplanationMessageProps extends MessageProps {
   /** Leave out where sharing isn't possible, such as after the event, which hides "Share to Group Chat". */
@@ -20,6 +27,10 @@ interface UnpackExplanationMessageProps extends MessageProps {
   pseudonym?: string | null;
   /** Leave out when the transcript can't show this card's passage, which keeps the time as plain text. */
   onShowInTranscript?: (passage: TranscriptPassageRef) => void;
+  /** The visual message posted for this card, once it has arrived. */
+  visual?: PseudonymousMessage;
+  /** Opens the drawn visual full size. */
+  onImageClick?: (src: string, mimeType: string) => void;
 }
 
 const headingClassName = 'text-xs font-semibold uppercase tracking-wider mb-1 text-mediumslateblue';
@@ -68,6 +79,67 @@ export const ExpandableQuote: FC<{
         </button>
       )}
     </>
+  );
+};
+
+function useVisualOverdue(waiting: boolean, cardPostedAt?: string): boolean {
+  const giveUpAt = cardPostedAt ? new Date(cardPostedAt).getTime() + UNPACK_VISUAL_GIVE_UP_MS : null;
+  const [overdue, setOverdue] = useState(() => giveUpAt !== null && Date.now() >= giveUpAt);
+
+  useEffect(() => {
+    if (!waiting || giveUpAt === null || overdue) return;
+    const timer = setTimeout(() => setOverdue(true), giveUpAt - Date.now());
+    return () => clearTimeout(timer);
+  }, [waiting, giveUpAt, overdue]);
+
+  return overdue;
+}
+
+const VisualImage: FC<{ src: string; alt: string }> = ({ src, alt }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img src={src} alt={alt} className="block h-auto max-h-96 w-full rounded-md object-contain" />
+);
+
+export const UnpackVisualFigure: FC<{
+  visual?: PseudonymousMessage;
+  cardPostedAt?: string;
+  onImageClick?: (src: string, mimeType: string) => void;
+  className?: string;
+}> = ({ visual, cardPostedAt, onImageClick, className }) => {
+  const botName = useBotName();
+  const body = visual ? unpackVisualBody(visual) : null;
+  const overdue = useVisualOverdue(!body, cardPostedAt);
+  const image = body?.status === 'drawn' ? body.media?.[0] : undefined;
+  const statusText = image
+    ? ''
+    : body || overdue
+      ? `${botName} couldn't draw a visual this time.`
+      : `${botName} is drawing a visual…`;
+
+  return (
+    <div className={className}>
+      {/* Stays mounted while drawing turns into a result, so a screen reader hears the change. */}
+      <p role="status" className={statusText ? 'm-0 text-sm italic text-[#4B5563]' : 'sr-only'}>
+        {statusText}
+      </p>
+      {image && (
+        <figure className="m-0 flex flex-col gap-2 rounded-lg bg-[#F8F6FD] p-3">
+          <figcaption className={headingClassName}>Visual by {botName}</figcaption>
+          {onImageClick ? (
+            <button
+              type="button"
+              onClick={() => onImageClick(`data:${image.mimeType};base64,${image.data}`, image.mimeType)}
+              className="block w-full cursor-zoom-in rounded-md focus:outline-none focus-visible:outline-2 focus-visible:outline-[#4845D2]"
+            >
+              <VisualImage src={`data:${image.mimeType};base64,${image.data}`} alt={body?.altText ?? ''} />
+              <span className="sr-only"> (opens full size)</span>
+            </button>
+          ) : (
+            <VisualImage src={`data:${image.mimeType};base64,${image.data}`} alt={body?.altText ?? ''} />
+          )}
+        </figure>
+      )}
+    </div>
   );
 };
 
@@ -175,6 +247,8 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
   shareOutcome,
   pseudonym,
   onShowInTranscript,
+  visual,
+  onImageClick,
 }) => {
   const {
     quote,
@@ -183,12 +257,15 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
     range,
     whatTheyreSaying,
     whyItMatters,
-    terms,
     destination,
     groupChatShare,
     sharingDisabled,
+    requestedAt,
+    expectsVisual,
   } = message.body as UnpackExplanation;
   const saidAt = `Said at ${formatSaidAt(passage.start)}`;
+  // Cards sent before the server recorded the request time only have their own post time
+  const askedAt = requestedAt ?? message.createdAt;
   // A share made on this visit is newer than what the card had when it loaded
   const earlierShareOutcome: UnpackShareOutcome | undefined =
     shareOutcome ?? (groupChatShare && { ok: true, ...groupChatShare });
@@ -199,7 +276,15 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
         data-testid="unpack-ask"
         className="self-end max-w-[90%] rounded-2xl bg-[#F3D5DA] px-4 py-3 text-sm text-gray-900"
       >
-        <p className="text-xs font-semibold uppercase tracking-wider mb-1 text-[#7F1D2D]">Unpack this</p>
+        <p className="text-xs font-semibold uppercase tracking-wider mb-1 text-[#7F1D2D]">
+          Unpack this
+          {askedAt && (
+            <>
+              {' '}
+              <span aria-hidden="true">·</span> {formatSaidAt(askedAt)}
+            </>
+          )}
+        </p>
         <ExpandableQuote quote={quote} as="p" toggleClassName="mt-1 text-[#7F1D2D]" />
       </div>
 
@@ -228,24 +313,19 @@ export const UnpackExplanationMessage: FC<UnpackExplanationMessageProps> = ({
           <p>{whatTheyreSaying}</p>
         </section>
 
+        {expectsVisual && (
+          <UnpackVisualFigure
+            visual={visual}
+            cardPostedAt={message.createdAt}
+            onImageClick={onImageClick}
+            className="px-4 py-3 bg-white border-l-[3px] border-l-[#7B78E5]"
+          />
+        )}
+
         <section className="px-4 py-3 bg-white border-l-[3px] border-l-[#7B78E5]">
           <h3 className={headingClassName}>Why it matters here</h3>
           <p>{whyItMatters}</p>
         </section>
-
-        {terms.length > 0 && (
-          <section className="px-4 py-3 bg-white border-t border-[#D1C4E9] border-l-[3px] border-l-[#7B78E5]">
-            <h3 className={headingClassName}>Terms in this passage</h3>
-            <dl className="flex flex-col gap-2">
-              {terms.map(({ term, text }, index) => (
-                <div key={`${term}-${index}`}>
-                  <dt className="font-semibold">{term}</dt>
-                  <dd>{text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
 
         {onShareToGroupChat && message.id && destination === 'privateChat' && (
           <ShareToGroupChat

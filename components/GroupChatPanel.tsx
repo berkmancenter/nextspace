@@ -22,6 +22,7 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import EditIcon from '@mui/icons-material/Edit';
 import { PRESENTATION_TEXT } from '../utils/presentationText';
+import { indexUnpackVisuals, isUnpackVisual } from '../utils/unpackPassage';
 
 // Goal names come from backend config the frontend never loads, so colors are assigned by hashing
 // the label rather than from a known list — the same goal always lands on the same color.
@@ -212,8 +213,8 @@ export const GroupChatPanel = memo(function GroupChatPanel({
 
   // Organize messages into threads
   const { parentMessages, threadMap } = useMemo(() => {
-    // Separate parents from replies
-    const parents = messages.filter((m) => !m.parentMessage);
+    // Separate parents from replies. Visuals are drawn inside their Unpacker cards.
+    const parents = messages.filter((m) => !m.parentMessage && !isUnpackVisual(m));
 
     // Build map of parent ID -> replies array
     const map = new Map<string, PseudonymousMessage[]>();
@@ -235,6 +236,7 @@ export const GroupChatPanel = memo(function GroupChatPanel({
     return { parentMessages: parents, threadMap: map };
   }, [messages]);
   const timestampVisibility = useMemo(() => getTimestampVisibility(parentMessages), [parentMessages]);
+  const unpackVisuals = useMemo(() => indexUnpackVisuals(messages), [messages]);
 
   // Which thread is open in split view
   const { selectedThreadId, selectedThread, setSelectedThreadId } = useOpenThread(parentMessages);
@@ -313,7 +315,12 @@ export const GroupChatPanel = memo(function GroupChatPanel({
 
     // Participants share these too. Only the server can post this body type, so the author doesn't matter.
     if (parsed.type === 'unpack_explanation') {
-      return <GroupChatUnpackCard message={{ ...message, body: rawBody }} />;
+      return (
+        <GroupChatUnpackCard
+          message={{ ...message, body: rawBody }}
+          visual={message.id ? unpackVisuals.get(message.id) : undefined}
+        />
+      );
     }
 
     // User messages - use UserMessage component

@@ -3350,7 +3350,7 @@
             }
           },
           "400": {
-            "description": "Bad request - conversation locked or validation error. Also refused: a `json` body whose `type` is an Unpacker card (`unpack_explanation` or `catch_up_summary`), since clients draw those as cards and only the server may post them.",
+            "description": "Bad request - conversation locked or validation error. Also refused: any body whose `type` is an Unpacker card or visual (`unpack_explanation`, `catch_up_summary` or `unpack_visual`), including one sent as JSON text under any body type, since clients draw those and only the server may post them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6881,22 +6881,6 @@
           }
         }
       },
-      "UnpackTerm": {
-        "type": "object",
-        "required": [
-          "term",
-          "text"
-        ],
-        "properties": {
-          "term": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string",
-            "description": "Plain-language explanation of the term."
-          }
-        }
-      },
       "UnpackExplanation": {
         "type": "object",
         "description": "Message body (bodyType \"json\") the event assistant posts with an explanation of a passage a participant highlighted. It comes from the send endpoint (Private Chat) or the share endpoint (Group Chat). A share posts under the sharing participant's pseudonym. Once 3 people have sent asks touching the same transcript chunk, the assistant posts that whole chunk's explanation to Group Chat itself (`fromAgent` true), naming nobody who asked; it carries `askCount`.",
@@ -6909,7 +6893,6 @@
           "quote",
           "whatTheyreSaying",
           "whyItMatters",
-          "terms",
           "text"
         ],
         "properties": {
@@ -6967,19 +6950,31 @@
           "whyItMatters": {
             "type": "string"
           },
-          "terms": {
-            "type": "array",
-            "description": "Specialist terms in the passage. Empty when there are none.",
-            "items": {
-              "$ref": "#/components/schemas/UnpackTerm"
-            }
-          },
           "headline": {
             "type": "string",
             "description": "Short title for sharing the explanation with the room. Passage cards only."
           },
+          "terms": {
+            "type": "array",
+            "deprecated": true,
+            "maxItems": 0,
+            "items": {},
+            "description": "Always empty. Kept only so clients that read its length before terms were dropped still work; it will be removed."
+          },
           "range": {
             "$ref": "#/components/schemas/UnpackSelection"
+          },
+          "expectsVisual": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Only present when true. An UnpackVisualMessage linked to this card will follow, with the image or a note that drawing failed. Set only when the explanation asked for a visual, the event's Visuals feature (visualPreference) is on, and, on Private Chat cards, the participant's visualResponse preference is on."
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Private Chat cards only. When the participant pressed Send, for the request bubble drawn above the card. The card can post later, while the explanation is still being written. Missing on cards sent before this field existed; use the message's createdAt then."
           },
           "footer": {
             "type": "string",
@@ -7181,8 +7176,7 @@
         "type": "object",
         "required": [
           "description",
-          "altText",
-          "caption"
+          "altText"
         ],
         "properties": {
           "description": {
@@ -7192,9 +7186,71 @@
           "altText": {
             "type": "string",
             "description": "Screen-reader description of the finished image."
+          }
+        }
+      },
+      "UnpackVisualMessage": {
+        "type": "object",
+        "description": "Message body (bodyType \"multimodal\") posted after an Unpacker card whose expectsVisual is true, in the same channel and under the same author: the assistant, or the participant who shared the card. Draw it inside the card named by sourceMessage, never as a message of its own; it is hidden whenever its card is. A card gets at most one. It arrives 10 to 30 seconds after the card, usually, and at most about 2 minutes after; until then the card is still drawing. Only the server can post this body type. Images from the /visual command use an older body with no type and are drawn as messages of their own, so the two shapes stay separate.",
+        "required": [
+          "type",
+          "sourceMessage",
+          "status",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "unpack_visual"
+            ]
           },
-          "caption": {
-            "type": "string"
+          "sourceMessage": {
+            "type": "string",
+            "description": "ID of the card this visual belongs to."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "drawn",
+              "failed"
+            ],
+            "description": "drawn, media holds the image. failed, no image could be drawn for this card."
+          },
+          "media": {
+            "type": "array",
+            "description": "Present when status is drawn. One image.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "data",
+                "mimeType"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "image"
+                  ]
+                },
+                "data": {
+                  "type": "string",
+                  "description": "The image, base64-encoded."
+                },
+                "mimeType": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "altText": {
+            "type": "string",
+            "description": "Present when status is drawn. Screen-reader description of this image."
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain-text stand-in for chat history and clients that can't draw the visual."
           }
         }
       },
@@ -7220,7 +7276,6 @@
               "quote",
               "whatTheyreSaying",
               "whyItMatters",
-              "terms",
               "headline",
               "visual"
             ],
@@ -7261,15 +7316,15 @@
               "whyItMatters": {
                 "type": "string"
               },
-              "terms": {
-                "type": "array",
-                "description": "At most three specialist terms. Empty when there are none.",
-                "items": {
-                  "$ref": "#/components/schemas/UnpackTerm"
-                }
-              },
               "headline": {
                 "type": "string"
+              },
+              "terms": {
+                "type": "array",
+                "deprecated": true,
+                "maxItems": 0,
+                "items": {},
+                "description": "Always empty, as on UnpackExplanation."
               },
               "visual": {
                 "description": "Null when a visual would not help.",
@@ -7297,7 +7352,7 @@
               "sentAt": {
                 "type": "string",
                 "format": "date-time",
-                "description": "When the card was posted."
+                "description": "When the participant pressed Send. For a card sent before that was recorded, when the card was posted."
               }
             }
           },
@@ -7413,7 +7468,7 @@
       },
       "UnpackGroupPostEvent": {
         "type": "object",
-        "description": "Payload of the `unpack:groupPost` websocket event, sent to the moderator channel's room when an Unpacker post lands in Group Chat, and when a moderator hides or unhides one, once per chunk the post covers. It carries the chunk's Group Chat status after the change, which accounts for any other post covering it.",
+        "description": "Payload of the `unpack:groupPost` websocket event, sent to the moderator channel's room when an Unpacker post lands in Group Chat, when a moderator hides or unhides one, and when a post is removed, once per chunk the post covers. It carries the chunk's Group Chat status after the change, which accounts for any other post covering it. Within one conversation they arrive in the order the changes happened.",
         "required": [
           "chunkId",
           "status"
@@ -7423,7 +7478,13 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/UnpackGroupChatStatus"
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnpackGroupChatStatus"
+              }
+            ],
+            "description": "Null when no Unpacker post in Group Chat covers the chunk any more."
           }
         }
       },
