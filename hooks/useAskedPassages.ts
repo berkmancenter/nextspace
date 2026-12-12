@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Socket } from 'socket.io-client';
 import {
   AskedPassage,
   AskedPassagesResponse,
   AskedPassagesStatus,
   ErrorMessage,
-  TranscriptFeed,
+  GroupChatUpdates,
   UnpackGroupPostEvent,
+  UseAskedPassagesParams,
 } from '../types.internal';
 import { Api, RetrieveData } from '../utils';
 import { parseMessageBody } from '../utils/Helpers';
@@ -14,26 +14,8 @@ import { parseMessageBody } from '../utils/Helpers';
 // The server lists a passage from this many people, so a live count joins the list at the same point
 const MIN_ASKERS = 2;
 
-type GroupChatUpdates = Record<string, UnpackGroupPostEvent['status']>;
-
-export interface UseAskedPassagesParams {
-  /** Must already be in the moderator channel's room, where `unpack:groupPost` arrives. */
-  socket: Socket | null;
-  conversationId: string;
-  moderatorPasscode: string;
-  /** Whether the event's Unpacker is on. Nothing loads while it is off. */
-  enabled: boolean;
-  transcript: TranscriptFeed;
-  /** From useSessionJoin. A new value loads the list again to fill the gap the socket missed. */
-  lastReconnectTime?: number | null;
-}
-
 const byMostAsked = (a: AskedPassage, b: AskedPassage) => b.count - a.count || b.createdAt.localeCompare(a.createdAt);
 
-/**
- * The transcript chunks 2 or more people sent an Unpacker ask about, most asked first. Starts from the server's list,
- * then follows the transcript's live ask counts and the moderator channel's Group Chat updates.
- */
 export function useAskedPassages({
   socket,
   conversationId,
@@ -48,6 +30,7 @@ export function useAskedPassages({
   const loadedOnceRef = useRef(false);
   // Each load in flight collects the updates that arrive before its response, since the response may predate them
   const updatesDuringLoadsRef = useRef(new Set<GroupChatUpdates>());
+  const reloadedForChunkIdsRef = useRef(new Set<string>());
 
   const load = async () => {
     if (!enabled || !conversationId || !moderatorPasscode) return;
@@ -67,7 +50,12 @@ export function useAskedPassages({
       }
       loadedOnceRef.current = true;
       setLoaded(response.passages);
-      setGroupChatUpdates(arrivedDuringLoad);
+      const listedIds = new Set(response.passages.map(({ chunkId }) => chunkId));
+      // The response is newer than earlier updates only for the passages it lists
+      setGroupChatUpdates((previous) => ({
+        ...Object.fromEntries(Object.entries(previous).filter(([chunkId]) => !listedIds.has(chunkId))),
+        ...arrivedDuringLoad,
+      }));
       setStatus('ready');
     } catch (error) {
       console.error('Could not load the passages people asked about:', error);
@@ -100,7 +88,7 @@ export function useAskedPassages({
   const passages = useMemo(() => {
     const chunkById = new Map(transcript.chunks.map((chunk) => [chunk.id, chunk]));
     const listed = new Map(loaded.map((passage) => [passage.chunkId, passage]));
-    for (const [chunkId, liveCount] of Object.entries(transcript.askCounts ?? {})) {
+    for (const [chunkId, liveCount] of Object.entries(transcript.askCounts)) {
       const passage = listed.get(chunkId);
       if (passage) {
         listed.set(chunkId, { ...passage, count: Math.max(passage.count, liveCount) });
@@ -117,12 +105,29 @@ export function useAskedPassages({
       });
     }
     return [...listed.values()]
-      .filter(({ chunkId }) => !transcript.historyLoaded || chunkById.has(chunkId))
+      .filter(({ chunkId }) => {
+        const chunk = chunkById.get(chunkId);
+        // A caption a moderator hid stays on the page with no body
+        if (chunk && chunk.body === null) return false;
+        return !transcript.historyLoaded || !!chunk;
+      })
       .map((passage) =>
         passage.chunkId in groupChatUpdates ? { ...passage, groupChat: groupChatUpdates[passage.chunkId] } : passage,
       )
       .sort(byMostAsked);
   }, [loaded, groupChatUpdates, transcript.chunks, transcript.askCounts, transcript.historyLoaded]);
+
+  // A passage that joined from a live count has no Group Chat status yet, and the page may have missed its post
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const loadedIds = new Set(loaded.map(({ chunkId }) => chunkId));
+    const joinedLive = passages.filter(
+      ({ chunkId }) => !loadedIds.has(chunkId) && !reloadedForChunkIdsRef.current.has(chunkId),
+    );
+    if (joinedLive.length === 0) return;
+    joinedLive.forEach(({ chunkId }) => reloadedForChunkIdsRef.current.add(chunkId));
+    load();
+  }, [status, loaded, passages]);
 
   return { status, passages, retry: load };
 }
