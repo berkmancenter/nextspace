@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AssistantChatPanel } from '../../components/AssistantChatPanel';
 import { describeCatchUpRequest } from '../../utils/catchUp';
@@ -38,9 +38,12 @@ jest.mock('../../components/messages', () => ({
       )}
     </div>
   ),
-  UnpackExplanationMessage: ({ message, onShowInTranscript }: any) => (
+  UnpackExplanationMessage: ({ message, onShowInTranscript, visual, onImageClick }: any) => (
     <div data-testid="unpack-explanation-message">
       {message.body.whatTheyreSaying}
+      {visual && (
+        <button onClick={() => onImageClick('data:image/png;base64,aW1hZ2U=', 'image/png')}>{visual.body.altText}</button>
+      )}
       {onShowInTranscript && (
         <button onClick={() => onShowInTranscript({ chunkIds: message.body.chunkIds, range: message.body.range })}>
           Show in transcript
@@ -2205,6 +2208,60 @@ describe('AssistantChatPanel', () => {
         'The speaker says courts give phone records less protection.',
       );
       expect(screen.queryByTestId('assistant-message')).not.toBeInTheDocument();
+    });
+
+    describe('with a visual', () => {
+      const cardExpectingVisual = {
+        ...unpackExplanation,
+        createdAt: new Date().toISOString(),
+        body: { ...unpackExplanation.body, expectsVisual: true },
+      };
+      const visual = {
+        id: 'visual-1',
+        pseudonym: 'Berkie',
+        createdAt: new Date().toISOString(),
+        bodyType: 'multimodal',
+        body: {
+          type: 'unpack_visual',
+          sourceMessage: 'answer-1',
+          status: 'drawn',
+          media: [{ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' }],
+          altText: 'A timeline of court rulings',
+          text: 'Visual for the explanation above: A timeline of court rulings',
+        },
+        channels: ['direct-test-user-id-agent-1'],
+        conversation: 'conv-1',
+        pseudonymId: 'agent-1',
+        fromAgent: true,
+        pause: false,
+        visible: true,
+        upVotes: [],
+        downVotes: [],
+      };
+
+      it('draws the visual inside its card, never as a message of its own', () => {
+        render(<AssistantChatPanel {...baseProps} messages={[cardExpectingVisual, visual]} />);
+
+        const card = screen.getByTestId('unpack-explanation-message');
+        expect(within(card).getByText('A timeline of court rulings')).toBeInTheDocument();
+        expect(screen.getAllByText('A timeline of court rulings')).toHaveLength(1);
+        expect(screen.queryByText(/Visual for the explanation above/)).not.toBeInTheDocument();
+      });
+
+      it('opens the visual full size', async () => {
+        render(<AssistantChatPanel {...baseProps} messages={[cardExpectingVisual, visual]} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'A timeline of court rulings' }));
+
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      });
+
+      it('shows nothing for a visual whose card is gone', () => {
+        render(<AssistantChatPanel {...baseProps} messages={[visual]} />);
+
+        expect(screen.queryByText('A timeline of court rulings')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Visual for the explanation above/)).not.toBeInTheDocument();
+      });
     });
 
     it('leaves a Catch me up answer out of the passage card', () => {

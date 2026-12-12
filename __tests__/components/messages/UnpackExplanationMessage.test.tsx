@@ -1,11 +1,11 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { UnpackExplanationMessage } from '../../../components/messages/UnpackExplanationMessage';
 import { PseudonymousMessage, UnpackShareOutcome } from '../../../types.internal';
 import { ConversationTypeProvider } from '../../../context/ConversationTypeContext';
-import { shortenQuote } from '../../../utils/unpackPassage';
+import { shortenQuote, UNPACK_VISUAL_GIVE_UP_MS } from '../../../utils/unpackPassage';
 
 // Built from local time so the "Said at" assertion holds in any time zone.
 const passageStart = new Date(2025, 9, 17, 10, 43, 5).toISOString();
@@ -486,6 +486,119 @@ describe('UnpackExplanationMessage', () => {
       expect(await axe(container)).toHaveNoViolations();
       await user.click(shareButton());
       await screen.findByText('Shared to Group Chat.');
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+  describe('visual', () => {
+    const drawnVisual: PseudonymousMessage = {
+      id: 'visual-1',
+      pseudonym: 'Berkie',
+      pseudonymId: 'agent-1',
+      createdAt: '2025-10-17T10:44:20Z',
+      bodyType: 'multimodal',
+      body: {
+        type: 'unpack_visual',
+        sourceMessage: 'msg-1',
+        status: 'drawn',
+        media: [{ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' }],
+        altText: 'A timeline of court rulings on phone records',
+        text: 'Visual for the explanation above: A timeline of court rulings on phone records',
+      },
+      channels: ['direct-user-1-agent-1'],
+      conversation: 'conv-1',
+      fromAgent: true,
+      pause: false,
+      visible: true,
+      upVotes: [],
+      downVotes: [],
+    };
+    const failedVisual: PseudonymousMessage = {
+      ...drawnVisual,
+      body: {
+        type: 'unpack_visual',
+        sourceMessage: 'msg-1',
+        status: 'failed',
+        text: "The assistant couldn't draw a visual for the explanation above.",
+      },
+    };
+    const justPosted = () => ({ ...makeExplanationMessage({ expectsVisual: true }), createdAt: new Date().toISOString() });
+
+    it('shows no visual when the card expects none', () => {
+      render(<UnpackExplanationMessage message={makeExplanationMessage()} visual={drawnVisual} />);
+
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      expect(screen.queryByText(/drawing a visual/)).not.toBeInTheDocument();
+    });
+
+    it('says the visual is being drawn until it arrives', () => {
+      render(<UnpackExplanationMessage message={justPosted()} />);
+
+      expect(screen.getByRole('status')).toHaveTextContent('Berkie is drawing a visual…');
+    });
+
+    it('shows the drawn image with its alt text and no caption, between the plain words and why it matters', () => {
+      render(<UnpackExplanationMessage message={justPosted()} visual={drawnVisual} />);
+
+      const image = screen.getByRole('img', { name: 'A timeline of court rulings on phone records' });
+      expect(image).toHaveAttribute('src', 'data:image/png;base64,aW1hZ2U=');
+      expect(screen.getByText('Visual by Berkie')).toBeInTheDocument();
+      const plainWords = screen.getByRole('heading', { name: 'In plain words' });
+      const whyItMatters = screen.getByRole('heading', { name: 'Why it matters here' });
+      expect(plainWords.compareDocumentPosition(image)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(image.compareDocumentPosition(whyItMatters)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.queryByText(/drawing a visual/)).not.toBeInTheDocument();
+    });
+
+    it('opens the image full size from the keyboard', async () => {
+      const user = userEvent.setup();
+      const onImageClick = jest.fn();
+      render(<UnpackExplanationMessage message={justPosted()} visual={drawnVisual} onImageClick={onImageClick} />);
+
+      screen.getByRole('button', { name: /A timeline of court rulings on phone records/ }).focus();
+      await user.keyboard('{Enter}');
+
+      expect(onImageClick).toHaveBeenCalledWith('data:image/png;base64,aW1hZ2U=', 'image/png');
+    });
+
+    it("says the visual couldn't be drawn when drawing failed", () => {
+      render(<UnpackExplanationMessage message={justPosted()} visual={failedVisual} />);
+
+      expect(screen.getByText("Berkie couldn't draw a visual this time.")).toBeInTheDocument();
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it('stops saying it is drawing once the visual is long overdue', () => {
+      jest.useFakeTimers();
+      try {
+        render(<UnpackExplanationMessage message={justPosted()} />);
+        expect(screen.getByRole('status')).toHaveTextContent('Berkie is drawing a visual…');
+
+        act(() => {
+          jest.advanceTimersByTime(UNPACK_VISUAL_GIVE_UP_MS);
+        });
+
+        expect(screen.getByText("Berkie couldn't draw a visual this time.")).toBeInTheDocument();
+        expect(screen.queryByText(/drawing a visual/)).not.toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('shows a card loaded long after it was posted, still without a visual, as failed', () => {
+      render(<UnpackExplanationMessage message={makeExplanationMessage({ expectsVisual: true })} />);
+
+      expect(screen.getByText("Berkie couldn't draw a visual this time.")).toBeInTheDocument();
+    });
+
+    it.each([
+      ['drawing', undefined],
+      ['drawn', drawnVisual],
+      ['failed', failedVisual],
+    ])('has no accessibility violations while %s', async (_state, visual) => {
+      const { container } = render(
+        <UnpackExplanationMessage message={justPosted()} visual={visual} onImageClick={jest.fn()} />,
+      );
 
       expect(await axe(container)).toHaveNoViolations();
     });

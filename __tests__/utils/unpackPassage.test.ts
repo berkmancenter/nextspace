@@ -1,5 +1,7 @@
 import {
   countWords,
+  indexUnpackVisuals,
+  isUnpackVisual,
   nextTappedPassages,
   othersAskedCount,
   othersAskedLabel,
@@ -17,7 +19,7 @@ import {
   UNPACK_MAX_PASSAGE_CHARACTERS,
   UNPACK_QUOTE_MAX_WORDS,
 } from '../../utils/unpackPassage';
-import { UnpackExplanation } from '../../types.internal';
+import { PseudonymousMessage, UnpackExplanation } from '../../types.internal';
 
 const chunks = [
   { id: 'c1', text: 'We built on the Caselaw Access Project. It has 6.7 million decisions.' },
@@ -495,5 +497,34 @@ describe('othersAskedLabel', () => {
   it('says how many others asked', () => {
     expect(othersAskedLabel(1)).toBe('1 other asked');
     expect(othersAskedLabel(2)).toBe('2 others asked');
+  });
+});
+
+describe('Unpacker visuals', () => {
+  const message = (id: string, body: unknown, bodyType = 'multimodal'): PseudonymousMessage =>
+    ({ id, body, bodyType, fromAgent: true, pseudonym: 'Berkie' }) as PseudonymousMessage;
+  const visualBody = (sourceMessage: string) => ({
+    type: 'unpack_visual',
+    sourceMessage,
+    status: 'failed',
+    text: "The assistant couldn't draw a visual for the explanation above.",
+  });
+
+  it('tells a visual apart from other messages, whether its body arrived parsed or as JSON text', () => {
+    expect(isUnpackVisual(message('v1', visualBody('card-1')))).toBe(true);
+    expect(isUnpackVisual(message('v2', JSON.stringify(visualBody('card-1'))))).toBe(true);
+    expect(isUnpackVisual(message('m1', { type: 'unpack_explanation' }, 'json'))).toBe(false);
+    expect(isUnpackVisual(message('m2', 'hello', 'text'))).toBe(false);
+  });
+
+  it('finds each card its visual by the card ID', () => {
+    const first = message('v1', visualBody('card-1'));
+    const second = message('v2', visualBody('card-2'));
+
+    const visuals = indexUnpackVisuals([first, message('m1', 'hello', 'text'), second]);
+
+    expect(visuals.get('card-1')).toBe(first);
+    expect(visuals.get('card-2')).toBe(second);
+    expect(visuals.size).toBe(2);
   });
 });

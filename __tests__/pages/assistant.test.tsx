@@ -1615,6 +1615,55 @@ describe('EventAssistantRoom', () => {
       });
     });
 
+    it("counts an Unpacker card's visual as part of its card, not as a new unread message", async () => {
+      (createConversationFromData as jest.Mock).mockResolvedValue({
+        agents: [{ id: 'agent-123', agentType: 'eventAssistant' }],
+        type: { name: 'eventAssistant' },
+      });
+      (RetrieveData as jest.Mock).mockImplementation((path: string) => {
+        if (path.startsWith('conversations/')) return Promise.resolve({ agents: [] });
+        return Promise.resolve([]);
+      });
+      await act(async () => {
+        render(<EventAssistantRoom authType={'guest'} />);
+      });
+      const user = userEvent.setup();
+      await waitFor(() => expect(screen.getAllByLabelText('Group Chat').length).toBeGreaterThan(0));
+      await user.click(screen.getAllByLabelText('Group Chat')[0]);
+      const messageHandlers: Function[] = mockSocket.on.mock.calls
+        .filter(([event]: [string]) => event === 'message:new')
+        .map(([, handler]: [string, Function]) => handler);
+      const privateChatMessage = (id: string, body: unknown, bodyType: string) => ({
+        id,
+        body,
+        bodyType,
+        fromAgent: true,
+        channels: ['direct-user-123-agent-123'],
+        pseudonym: 'Berkie',
+        pause: false,
+        visible: true,
+        upVotes: [],
+        downVotes: [],
+      });
+
+      act(() => {
+        messageHandlers.forEach((handler) => {
+          handler(
+            privateChatMessage(
+              'visual-1',
+              { type: 'unpack_visual', sourceMessage: 'card-1', status: 'failed', text: 'No visual.' },
+              'multimodal',
+            ),
+          );
+        });
+      });
+
+      const visibleBadges = Array.from(document.querySelectorAll('.MuiBadge-badge')).filter(
+        (badge) => !badge.classList.contains('MuiBadge-invisible'),
+      );
+      expect(visibleBadges).toHaveLength(0);
+    });
+
     it('routes replies to the channel of the parent message, not the primary agent channel', async () => {
       const secondaryAgentMessage = {
         id: 'jargon-msg-1',

@@ -24,6 +24,7 @@ import { getAvatarStyle, getAssistantAvatarStyle } from '../utils/avatarUtils';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { getTimestampVisibility, parseMessageBody } from '../utils/Helpers';
 import { buildCatchUpRequest, describeCatchUpRequest, formatTime, pickCatchUpChunks } from '../utils/catchUp';
+import { indexUnpackVisuals, isUnpackVisual } from '../utils/unpackPassage';
 import { components } from '../types';
 import { BotIcon } from './BotIcon';
 import { MediaLightbox } from './MediaLightbox';
@@ -214,8 +215,10 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
   };
 
   // Organize messages into threads
+  const unpackVisuals = useMemo(() => indexUnpackVisuals(messages), [messages]);
   const parentMessages = messages
     .filter((m) => !m.parentMessage)
+    .filter((m) => !isUnpackVisual(m))
     .filter((m) => !isPromptResponse(m))
     .filter((m) => !isModeratorSubmitted(m))
     .filter((m) => !isEscalateCommand(m));
@@ -440,6 +443,8 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
             shareOutcome={msg.id ? unpackShareOutcomes?.[msg.id] : undefined}
             pseudonym={pseudonym}
             onShowInTranscript={showableInTranscript(msg.body?.chunkIds)}
+            visual={msg.id ? unpackVisuals.get(msg.id) : undefined}
+            onImageClick={handleImageClick}
           />
         </div>
       );

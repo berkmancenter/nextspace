@@ -1,12 +1,14 @@
-import { FC, useId } from 'react';
+import { FC, useId, useState } from 'react';
 import { People } from '@mui/icons-material';
 import { PseudonymousMessage, UnpackExplanation } from '../../types.internal';
 import { useBotName } from '../../context/ConversationTypeContext';
 import { formatSaidAt } from '../../utils/unpackPassage';
-import { ExpandableQuote } from './UnpackExplanationMessage';
+import { ExpandableQuote, UnpackVisualFigure } from './UnpackExplanationMessage';
 
 interface GroupChatUnpackCardProps {
   message: PseudonymousMessage;
+  /** The visual message posted for this post, once it has arrived. */
+  visual?: PseudonymousMessage;
 }
 
 export const groupChatMessageElementId = (messageId: string) => `group-chat-message-${messageId}`;
@@ -17,11 +19,14 @@ const headingClassName = 'm-0 text-[11px] font-bold uppercase tracking-[0.08em] 
  * Shows the server's footer only on the assistant's own posts. On a share, the message row above already names
  * the sharer, and the footer is only for chat platforms that show plain text.
  */
-export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) => {
+export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message, visual }) => {
   const botName = useBotName();
-  const { quote, passage, whatTheyreSaying, whyItMatters, askCount, footer } = message.body as UnpackExplanation;
+  const { quote, passage, whatTheyreSaying, whyItMatters, askCount, footer, expectsVisual } =
+    message.body as UnpackExplanation;
   const labelId = useId();
   const saidAtId = useId();
+  const visualId = useId();
+  const [visualOpen, setVisualOpen] = useState(false);
 
   return (
     <div className="flex w-full max-w-[560px] flex-col items-start gap-1.5">
@@ -60,6 +65,21 @@ export const GroupChatUnpackCard: FC<GroupChatUnpackCardProps> = ({ message }) =
           <h3 className={headingClassName}>In plain words</h3>
           <p className="m-0 text-[15px] leading-[1.55]">{whatTheyreSaying}</p>
         </section>
+
+        {expectsVisual && (
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              aria-expanded={visualOpen}
+              aria-controls={visualId}
+              onClick={() => setVisualOpen((wasOpen) => !wasOpen)}
+              className="min-h-6 self-start rounded-lg border border-[#C7D2FE] bg-[#F5F3FF] px-3 py-1.5 text-sm font-semibold text-[#312E81] hover:bg-[#EDE9FE]"
+            >
+              See a visual
+            </button>
+            <div id={visualId}>{visualOpen && <UnpackVisualFigure visual={visual} cardPostedAt={message.createdAt} />}</div>
+          </div>
+        )}
 
         <section className="flex flex-col gap-1.5">
           <h3 className={headingClassName}>Why it matters here</h3>

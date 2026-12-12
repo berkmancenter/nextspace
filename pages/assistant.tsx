@@ -31,7 +31,7 @@ import { getFeedbackEligibleMessages } from '../utils/feedbackEligibility';
 import { CheckAuthHeader, isFeatureEnabled, parseMessageBody } from '../utils/Helpers';
 import { withStoredChannels } from '../utils/presentationChannels';
 import { buildCatchUpRequest, chunksNamedIn, pickCatchUpChunks } from '../utils/catchUp';
-import { unpackedPassagesIn, unpackErrorCopy } from '../utils/unpackPassage';
+import { isUnpackVisual, unpackedPassagesIn, unpackErrorCopy } from '../utils/unpackPassage';
 import { shareUnpackToGroupChat } from '../hooks/useUnpackPreview';
 import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
 import { useStableCallback } from '../hooks/useStableCallback';
@@ -382,20 +382,23 @@ export function EventAssistantRoom({
         }
       }
 
+      // A visual is drawn inside a card that already arrived, and isn't a reply to anything the participant asked.
+      const isVisual = isUnpackVisual(data);
+
       if (data.channels && data.channels.some((c) => GROUP_CHAT_CHANNELS.includes(c))) {
         // Deduped by id and slotted in by createdAt: an unhidden message can arrive after newer ones.
         setChatMessages((prev) => insertMessageInOrder(prev, data));
-        if (activeTabRef.current !== 'chat') {
+        if (activeTabRef.current !== 'chat' && !isVisual) {
           setUnseenChatCount((prev) => prev + 1);
         }
       } else if (!data.channels || !data.channels.includes('transcript')) {
         setAssistantMessages((prev) => [...prev, data]);
-        if (activeTabRef.current !== 'assistant') {
+        if (activeTabRef.current !== 'assistant' && !isVisual) {
           setUnseenAssistantCount((prev) => prev + 1);
         }
       }
 
-      if (data.fromAgent) {
+      if (data.fromAgent && !isVisual) {
         if (data.channels && data.channels.some((c) => GROUP_CHAT_CHANNELS.includes(c))) {
           setWaitingForChatResponse(false);
         } else {

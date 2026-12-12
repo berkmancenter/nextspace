@@ -6894,6 +6894,13 @@
           "range": {
             "$ref": "#/components/schemas/UnpackSelection"
           },
+          "expectsVisual": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Only present when true. An UnpackVisualMessage linked to this card will follow, with the image or a note that drawing failed. Set only when the explanation asked for a visual, the event's Visuals feature (visualPreference) is on, and, on Private Chat cards, the participant's visualResponse preference is on."
+          },
           "requestedAt": {
             "type": "string",
             "format": "date-time",
@@ -7099,8 +7106,7 @@
         "type": "object",
         "required": [
           "description",
-          "altText",
-          "caption"
+          "altText"
         ],
         "properties": {
           "description": {
@@ -7110,9 +7116,71 @@
           "altText": {
             "type": "string",
             "description": "Screen-reader description of the finished image."
+          }
+        }
+      },
+      "UnpackVisualMessage": {
+        "type": "object",
+        "description": "Message body (bodyType \"multimodal\") the event assistant posts after an Unpacker card whose expectsVisual is true, in the same channel. Draw it inside the card named by sourceMessage, never as a message of its own. A card gets at most one. It arrives 10 to 30 seconds after the card, usually; until then the card is still drawing. Only the server can post this body type.",
+        "required": [
+          "type",
+          "sourceMessage",
+          "status",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "unpack_visual"
+            ]
           },
-          "caption": {
-            "type": "string"
+          "sourceMessage": {
+            "type": "string",
+            "description": "ID of the card this visual belongs to."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "drawn",
+              "failed"
+            ],
+            "description": "drawn, media holds the image. failed, no image could be drawn for this card."
+          },
+          "media": {
+            "type": "array",
+            "description": "Present when status is drawn. One image.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "data",
+                "mimeType"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "image"
+                  ]
+                },
+                "data": {
+                  "type": "string",
+                  "description": "The image, base64-encoded."
+                },
+                "mimeType": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "altText": {
+            "type": "string",
+            "description": "Present when status is drawn. Screen-reader description of this image."
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain-text stand-in for chat history and clients that can't draw the visual."
           }
         }
       },

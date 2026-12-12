@@ -181,4 +181,80 @@ describe('GroupChatUnpackCard', () => {
       expect(await axe(container)).toHaveNoViolations();
     });
   });
+  describe('visual', () => {
+    const visual: PseudonymousMessage = {
+      id: 'visual-1',
+      pseudonym: 'Berkie',
+      pseudonymId: 'agent-1',
+      createdAt: '2025-10-17T10:44:20Z',
+      bodyType: 'multimodal',
+      body: {
+        type: 'unpack_visual',
+        sourceMessage: 'post-1',
+        status: 'drawn',
+        media: [{ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' }],
+        altText: 'A curve of rulings losing influence over time',
+        text: 'Visual for the explanation above: A curve of rulings losing influence over time',
+      },
+      channels: ['chat'],
+      conversation: 'conv-1',
+      fromAgent: true,
+      pause: false,
+      visible: true,
+      upVotes: [],
+      downVotes: [],
+    };
+    const seeAVisual = () => screen.getByRole('button', { name: 'See a visual' });
+
+    it('offers no visual when the post expects none', () => {
+      render(<GroupChatUnpackCard message={makeMessage()} visual={visual} />);
+
+      expect(screen.queryByRole('button', { name: 'See a visual' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the visual closed until asked, between the plain words and why it matters', () => {
+      render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+
+      expect(seeAVisual()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      const plainWords = screen.getByRole('heading', { name: 'In plain words' });
+      const whyItMatters = screen.getByRole('heading', { name: 'Why it matters here' });
+      expect(plainWords.compareDocumentPosition(seeAVisual())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(seeAVisual().compareDocumentPosition(whyItMatters)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('opens the image in place and closes it again', async () => {
+      const user = userEvent.setup();
+      render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+
+      await user.click(seeAVisual());
+
+      expect(seeAVisual()).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('img', { name: 'A curve of rulings losing influence over time' })).toBeInTheDocument();
+
+      await user.click(seeAVisual());
+
+      expect(seeAVisual()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it('says the visual is still being drawn when opened before it arrives', async () => {
+      const user = userEvent.setup();
+      const justPosted = { ...makeMessage({ expectsVisual: true }), createdAt: new Date().toISOString() };
+      render(<GroupChatUnpackCard message={justPosted} />);
+
+      await user.click(seeAVisual());
+
+      expect(screen.getByRole('status')).toHaveTextContent('Berkie is drawing a visual…');
+    });
+
+    it('has no accessibility violations with the visual open', async () => {
+      const user = userEvent.setup();
+      const { container } = render(<GroupChatUnpackCard message={makeMessage({ expectsVisual: true })} visual={visual} />);
+
+      await user.click(seeAVisual());
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
 });
