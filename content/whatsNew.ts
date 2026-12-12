@@ -49,6 +49,11 @@ export const whatsNewEntries: WhatsNewEntry[] = [
     body: 'Admins can now hide a message in any group chat, or everything from one participant, and unhide it later.',
     releasedAt: '2026-10-22',
   },
+  {
+    title: 'Passages People Asked About',
+    body: 'Moderators can now see which parts of the talk 2 or more people asked the assistant to unpack, in a bar at the bottom of the moderator page.',
+    releasedAt: '2026-12-11',
+  },
 ];
 
 /**

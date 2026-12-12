@@ -444,6 +444,7 @@ html[data-presenter-theme='dark'] .MuiMenuItem-root.Mui-selected {
   --color-light-blue: #a5b4fc;
   --animate-slide-in: slideIn 0.5s ease-out forwards;
   --animate-card-flash: cardFlash 1.3s ease-out;
+  --animate-drawer-up: drawerUp 0.2s ease-out;
 
   @keyframes rotate-bg {
     from {
@@ -460,6 +461,17 @@ html[data-presenter-theme='dark'] .MuiMenuItem-root.Mui-selected {
     }
     100% {
       background-color: #ffffff;
+    }
+  }
+
+  @keyframes drawerUp {
+    0% {
+      transform: translateY(16px);
+      opacity: 0;
+    }
+    100% {
+      transform: translateY(0);
+      opacity: 1;
     }
   }
 

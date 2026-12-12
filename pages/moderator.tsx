@@ -1,5 +1,5 @@
 import { useRouter } from 'next/router';
-import { useEffect, useRef, useState } from 'react';
+import { UIEvent, useEffect, useRef, useState } from 'react';
 
 import {
   PseudonymousMessage,
@@ -7,21 +7,29 @@ import {
   ModeratorMetricsMessage,
   ModeratorQuestionResultsMessage,
   ErrorMessage,
+  AskedPassage,
+  TranscriptFocus,
 } from '../types.internal';
 import { Api, GetChannelPasscode, RetrieveData, QueryParamsError, emitWithTokenRefresh } from '../utils';
 
 import { Errors, ParamErrors, Transcript } from '../components/';
-import { CheckAuthHeader, createConversationFromData, resolveConversationBotName } from '../utils/Helpers';
+import { AskedPassages } from '../components/AskedPassages';
+import { CheckAuthHeader, createConversationFromData, isFeatureEnabled, resolveConversationBotName } from '../utils/Helpers';
 import { useSessionJoin } from '../hooks/useSessionJoin';
 import { useTranscriptChunks } from '../hooks/useTranscriptChunks';
+import { useAskedPassages } from '../hooks/useAskedPassages';
 import { AuthType } from '../types.internal';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { useSetConversationType, useSetBotName } from '../context/ConversationTypeContext';
 import { trackConversationEvent } from '../utils/analytics';
+import { deriveEventState } from '../utils/eventState';
 
 export const getServerSideProps = async (context: { req: any }) => {
   return CheckAuthHeader(context.req.headers);
 };
+
+// Zoomed screens can stop a scroll a fraction of a pixel short of the bottom
+const FEED_BOTTOM_SLACK_PX = 8;
 
 // Which moderator-channel messages this view renders, shared by the initial fetch and the
 // gap-reconnect refetch so the two never disagree on which message shapes to keep.
@@ -63,6 +71,11 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
 
   const [conversationActive, setConversationActive] = useState<boolean>(true);
   const [moderatorSupportEnabled, setModeratorSupportEnabled] = useState<boolean>(true);
+  const [unpackerOn, setUnpackerOn] = useState<boolean>(false);
+  const [eventEnded, setEventEnded] = useState<boolean>(false);
+  const [passageFocus, setPassageFocus] = useState<TranscriptFocus | null>(null);
+  // Survives clearing the focus, since Transcript won't scroll again to a request ID it has already shown
+  const passageRequestIdRef = useRef(0);
 
   const [transcriptPasscode, setTranscriptPasscode] = useState<string>('');
   const [modPasscode, setModPasscode] = useState<string>('');
@@ -72,6 +85,10 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
   } | null>(null);
 
   const scrollViewRef = useRef<HTMLDivElement>(null);
+  const feedAtBottomRef = useRef(true);
+
+  const transcriptEnabled = !!transcriptPasscode;
+  const askedPassagesShown = unpackerOn && transcriptEnabled;
 
   // Use custom hook for session joining
   const { socket, isConnected, errorMessage: sessionError, lastReconnectTime } = useSessionJoin();
@@ -81,6 +98,14 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
     transcriptPasscode,
     lastReconnectTime,
     setErrorMessage: setGeneralError,
+  });
+  const askedPassages = useAskedPassages({
+    socket,
+    conversationId: router.query.conversationId as string,
+    moderatorPasscode: modPasscode,
+    enabled: askedPassagesShown,
+    transcript,
+    lastReconnectTime,
   });
 
   useEffect(() => {
@@ -95,10 +120,6 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
       console.log('New message:', data);
       if (data.channels![0] === 'moderator') {
         setMessages((prevMessages) => [...prevMessages, data]);
-        scrollViewRef.current?.scrollTo({
-          top: scrollViewRef.current.scrollHeight,
-          behavior: 'smooth',
-        });
       }
     };
 
@@ -145,6 +166,7 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
       if (conversationResponse && !('error' in conversationResponse)) {
         setConversationName(conversationResponse.name || '');
         setConversationActive(conversationResponse.active ?? true);
+        setEventEnded(deriveEventState(conversationResponse) === 'past');
         const hasModeratorSupport = (conversationResponse.features ?? []).some(
           (f: { name: string; enabled: boolean }) => f.name === 'moderatorSupport' && f.enabled === true,
         );
@@ -153,6 +175,7 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
         // the raw API response only carries a type ID, not the resolved object.
         const conversation = await createConversationFromData(conversationResponse);
         setConversationType(conversation.type);
+        setUnpackerOn(isFeatureEnabled('unpacker', conversationResponse.features, conversation.type?.features));
         setBotName(resolveConversationBotName(conversation, config.conversationBotName));
       }
 
@@ -233,6 +256,39 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
       socket.off('connect', joinModerator);
     };
   }, [socket, router.query.conversationId, modPasscode]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const markEnded = () => setEventEnded(true);
+    const markStarted = () => setEventEnded(false);
+    socket.on('conversation:stopped', markEnded);
+    socket.on('conversation:started', markStarted);
+    return () => {
+      socket.off('conversation:stopped', markEnded);
+      socket.off('conversation:started', markStarted);
+    };
+  }, [socket]);
+
+  const trackFeedPosition = (event: UIEvent<HTMLDivElement>) => {
+    const feed = event.currentTarget;
+    feedAtBottomRef.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < FEED_BOTTOM_SLACK_PX;
+  };
+
+  const keepNewestInView = () => {
+    const feed = scrollViewRef.current;
+    if (feed && feedAtBottomRef.current) feed.scrollTop = feed.scrollHeight;
+  };
+
+  useEffect(() => keepNewestInView(), [messages]);
+
+  useEffect(() => {
+    const feed = scrollViewRef.current;
+    if (!feed || typeof ResizeObserver === 'undefined') return;
+    // A browser keeps a shrinking box's distance from its top, so opening the drawer below would hide the newest cards
+    const observer = new ResizeObserver(() => keepNewestInView());
+    observer.observe(feed);
+    return () => observer.disconnect();
+  }, [paramsError]);
 
   const renderMessageBody = (message: PseudonymousMessage) => {
     // Check for insights array in body (handles multiple pseudonyms)
@@ -367,8 +423,17 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
     }
   };
 
-  // Transcript is enabled if we have a passcode
-  const transcriptEnabled = !!transcriptPasscode;
+  const selectPassage = (passage: AskedPassage) => {
+    trackConversationEvent(
+      router.query.conversationId as string,
+      'moderator',
+      'asked_passage_clicked',
+      'jump_to_transcript',
+    );
+    setMessageFocusTimeRange(null);
+    passageRequestIdRef.current += 1;
+    setPassageFocus({ chunkIds: [passage.chunkId], requestId: passageRequestIdRef.current });
+  };
 
   return (
     <div className="flex flex-col lg:flex-row h-[calc(100vh-96px)] overflow-hidden">
@@ -388,6 +453,7 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
               <Transcript
                 category="moderator"
                 focusTimeRange={messageFocusTimeRange}
+                focusPassage={passageFocus}
                 transcript={transcript}
                 conversationId={router.query.conversationId as string}
                 transcriptPasscode={transcriptPasscode}
@@ -400,8 +466,13 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
           {/* Main moderator content below transcript on mobile, left side on desktop */}
           <div className="flex-1 flex flex-col relative overflow-hidden lg:order-1">
             {/*  Insights/analytics view */}
-            <div className="h-full overflow-y-auto px-8 pt-4" id="scroll-view">
-              <div ref={scrollViewRef} className="mt-2 max-w-full">
+            <div
+              ref={scrollViewRef}
+              onScroll={trackFeedPosition}
+              className="min-h-0 flex-1 overflow-y-auto px-8 pt-4"
+              id="scroll-view"
+            >
+              <div className="mt-2 max-w-full">
                 <h2 className="text-2xl font-bold mb-4">
                   Hi Mod! Welcome to your&nbsp;
                   <span className="text-medium-slate-blue">{conversationName}</span>
@@ -426,6 +497,7 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
                             const conversationId = router.query.conversationId as string;
                             trackConversationEvent(conversationId, 'moderator', 'metrics_clicked', 'jump_to_transcript');
 
+                            setPassageFocus(null);
                             // Set the time range for the transcript to focus on
                             setMessageFocusTimeRange({
                               start: new Date(message.body.timestamp.start),
@@ -449,6 +521,17 @@ function ModeratorScreen({ authType }: { authType: AuthType }) {
                 </div>
               </div>
             </div>
+            {askedPassagesShown && (
+              <AskedPassages
+                conversationId={router.query.conversationId as string}
+                status={askedPassages.status}
+                passages={askedPassages.passages}
+                onRetry={askedPassages.retry}
+                eventEnded={eventEnded}
+                selectedChunkId={passageFocus?.chunkIds[0] ?? null}
+                onSelect={selectPassage}
+              />
+            )}
           </div>
         </>
       )}
