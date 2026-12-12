@@ -51,9 +51,9 @@ const formatTimeZone = (isoString?: string) => {
 };
 
 /**
- * Organizer-controlled features, in display order. Participant-controlled ones (mindmap, visual,
- * visualPreference) are left out because they aren't organizer configuration. Defaults come from
- * the server's conversation type, so this page agrees with whichever backend is deployed.
+ * The organizer features this page lists, in display order. Participant-controlled ones (mindmap,
+ * visual, visualPreference) are left out because they aren't organizer configuration. Defaults come
+ * from the server's conversation type, so this page agrees with whichever backend is deployed.
  */
 const ORGANIZER_FEATURES: { name: string; label: string }[] = [
   { name: 'moderatorSupport', label: 'Moderator Support' },
