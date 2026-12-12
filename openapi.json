@@ -7454,7 +7454,7 @@
       },
       "UnpackGroupPostEvent": {
         "type": "object",
-        "description": "Payload of the `unpack:groupPost` websocket event, sent to the moderator channel's room when an Unpacker post lands in Group Chat, and when a moderator hides or unhides one, once per chunk the post covers. It carries the chunk's Group Chat status after the change, which accounts for any other post covering it.",
+        "description": "Payload of the `unpack:groupPost` websocket event, sent to the moderator channel's room when an Unpacker post lands in Group Chat, when a moderator hides or unhides one, and when a post is removed, once per chunk the post covers. It carries the chunk's Group Chat status after the change, which accounts for any other post covering it. Within one conversation they arrive in the order the changes happened.",
         "required": [
           "chunkId",
           "status"
@@ -7464,7 +7464,13 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/UnpackGroupChatStatus"
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnpackGroupChatStatus"
+              }
+            ],
+            "description": "Null when no Unpacker post in Group Chat covers the chunk any more."
           }
         }
       },
