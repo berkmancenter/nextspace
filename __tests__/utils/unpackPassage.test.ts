@@ -512,10 +512,21 @@ describe('Unpacker visuals', () => {
 
   it('tells a visual apart from other messages, whether its body arrived parsed or as JSON text', () => {
     expect(isUnpackVisual(message('v1', visualBody('card-1')))).toBe(true);
-    expect(isUnpackVisual(message('v2', JSON.stringify(visualBody('card-1'))))).toBe(true);
+    expect(isUnpackVisual(message('v2', JSON.stringify(visualBody('card-1')), 'json'))).toBe(true);
     expect(isUnpackVisual(message('m1', { type: 'unpack_explanation' }, 'json'))).toBe(false);
     expect(isUnpackVisual(message('m2', 'hello', 'text'))).toBe(false);
   });
+
+  // The server only refuses card bodies from clients when they are objects or JSON-typed text
+  it.each(['text', 'multimodal', undefined])(
+    'ignores a visual written as plain text with body type %s, which any participant can post',
+    (bodyType) => {
+      const forged = { ...message('f1', JSON.stringify(visualBody('card-1'))), bodyType } as PseudonymousMessage;
+
+      expect(isUnpackVisual(forged)).toBe(false);
+      expect(indexUnpackVisuals([forged]).size).toBe(0);
+    },
+  );
 
   it('finds each card its visual by the card ID', () => {
     const first = message('v1', visualBody('card-1'));

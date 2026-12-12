@@ -348,10 +348,14 @@ export function othersAskedCount(
 
 export const othersAskedLabel = (others: number) => (others === 1 ? '1 other asked' : `${others} others asked`);
 
-/** The visual's body, or null when the message isn't an Unpacker visual. History can hold the body as JSON text. */
+/**
+ * The visual's body, or null when the message isn't an Unpacker visual. Text is read as JSON only when its body type
+ * is json: the server refuses card bodies from participants only in that case, so any other text could be a forgery.
+ */
 export function unpackVisualBody(message: PseudonymousMessage): UnpackVisualMessage | null {
   let body: unknown = message.body;
   if (typeof body === 'string') {
+    if (message.bodyType !== 'json') return null;
     try {
       body = JSON.parse(body);
     } catch {
