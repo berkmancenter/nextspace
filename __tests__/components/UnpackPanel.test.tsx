@@ -761,6 +761,28 @@ describe('UnpackPanel', () => {
 
       expect(eventsFor('unpack_sent')).toEqual([['conv-1', 'assistant', 'unpack_sent', 'private_chat', 2]]);
     });
+
+    it('counts a send after a failed one as a retry', async () => {
+      let sendsSoFar = 0;
+      mockSendData.mockImplementation((url: string) =>
+        url.endsWith('/preview')
+          ? new Promise(() => {})
+          : Promise.resolve(
+              sendsSoFar++ === 0 ? { error: true, status: 503, reason: 'unpackFailed' } : { askId: 'ask-1', status: 'sent' },
+            ),
+      );
+      const user = userEvent.setup();
+      renderPanel();
+
+      await sendFromPanel(user);
+      await screen.findByText("Berkie couldn't unpack this just now.");
+      await sendFromPanel(user);
+
+      expect(eventsFor('unpack_sent')).toEqual([
+        ['conv-1', 'assistant', 'unpack_sent', 'private_chat', 1],
+        ['conv-1', 'assistant', 'unpack_sent', 'private_chat_retry', 1],
+      ]);
+    });
   });
 
   it('has no accessibility violations', async () => {

@@ -323,7 +323,13 @@ export function EventAssistantRoom({
   }, [privateChatOnScreen]);
   const [unpackShareOutcomes, setUnpackShareOutcomes] = useState<Record<string, UnpackShareOutcome>>({});
   const shareUnpackCard = useStableCallback(async (messageId: string) => {
-    trackConversationEvent(router.query.conversationId as string, 'assistant', 'unpack_shared', 'group_chat');
+    const retrying = unpackShareOutcomes[messageId]?.ok === false;
+    trackConversationEvent(
+      router.query.conversationId as string,
+      'assistant',
+      'unpack_shared',
+      retrying ? 'group_chat_retry' : 'group_chat',
+    );
     const outcome = await shareUnpackToGroupChat(router.query.conversationId as string, messageId, {
       transcriptPasscode,
       chatPasscode,

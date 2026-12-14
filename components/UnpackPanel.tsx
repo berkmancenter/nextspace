@@ -268,7 +268,14 @@ const UnpackPanelContent: FC<
 
   const handleSend = async () => {
     if (!widened || !canSend) return;
-    trackConversationEvent(conversationId, 'assistant', 'unpack_sent', 'private_chat', passageIds.length);
+    const retrying = sendOutcome?.ok === false;
+    trackConversationEvent(
+      conversationId,
+      'assistant',
+      'unpack_sent',
+      retrying ? 'private_chat_retry' : 'private_chat',
+      passageIds.length,
+    );
     setSendState({ phase: 'sending' });
     const outcome = await sendUnpackToPrivateChat(conversationId, widened.range, transcriptPasscode);
     // The participant closed the panel or picked another passage while this was sending

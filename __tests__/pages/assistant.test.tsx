@@ -3531,6 +3531,36 @@ describe('EventAssistantRoom', () => {
       expect(shareEvents).toEqual([['a1b2c3d4e5f6a1b2c3d4e5f6', 'assistant', 'unpack_shared', 'group_chat']]);
     });
 
+    it('counts a share after a failed one as a retry', async () => {
+      const user = userEvent.setup();
+      await renderRoomWithPost();
+      let sharesSoFar = 0;
+      (SendData as jest.Mock).mockImplementation((path: string) =>
+        Promise.resolve(
+          !path.endsWith('/share')
+            ? { id: 'sent-1' }
+            : sharesSoFar++ === 0
+              ? { error: true, status: 503, reason: 'unpackFailed' }
+              : { askId: 'ask-1', status: 'sent', messageId: 'post-9' },
+        ),
+      );
+      deliver(fromBerkieInPrivateChat('card-1', { ...unpackPost.body, destination: 'privateChat', footer: undefined }));
+      await user.click(screen.getAllByLabelText('Private Chat')[0]);
+
+      await user.click(await screen.findByRole('button', { name: 'Share to Group Chat' }));
+      await waitFor(() => expect(sharesSoFar).toBe(1));
+      await user.click(screen.getByRole('button', { name: 'Share to Group Chat' }));
+      await screen.findByText('Shared earlier');
+
+      const shareEvents = (trackConversationEvent as jest.Mock).mock.calls.filter(
+        ([, , action]) => action === 'unpack_shared',
+      );
+      expect(shareEvents).toEqual([
+        ['a1b2c3d4e5f6a1b2c3d4e5f6', 'assistant', 'unpack_shared', 'group_chat'],
+        ['a1b2c3d4e5f6a1b2c3d4e5f6', 'assistant', 'unpack_shared', 'group_chat_retry'],
+      ]);
+    });
+
     it('still shows a card as shared after switching to Group Chat and back', async () => {
       const user = userEvent.setup();
       await renderRoomWithPost();
