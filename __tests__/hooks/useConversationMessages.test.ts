@@ -234,6 +234,37 @@ describe('useConversationMessages', () => {
       expect(result.current.chatMessages).toEqual([]);
     });
 
+    it('skips a json message whose body is not valid JSON and still loads the rest', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockRetrieveData.mockImplementation((url: string) =>
+        Promise.resolve(
+          url === 'messages/conv-1?channel=chat,chat-pass'
+            ? [
+                makeMessage({ id: 'broken', bodyType: 'json', body: '{"type":"poll", private words' }),
+                makeMessage({
+                  id: 'poll-msg',
+                  bodyType: 'json',
+                  body: { type: 'poll', whenResultsVisible: 'always', pollId: 'poll-1' },
+                }),
+              ]
+            : [],
+        ),
+      );
+      mockGetPollResponseCounts.mockResolvedValue({ yes: 1 });
+      mockInspectPoll.mockResolvedValue({ choices: [] });
+
+      const { result } = renderMessages();
+
+      await act(async () => {
+        await result.current.fetchChatMessages();
+      });
+
+      expect(result.current.chatMessages.map((m: any) => m.id)).toEqual(['broken', 'poll-msg']);
+      expect(result.current.pollCounts).toEqual({ 'poll-1': { yes: 1 } });
+      expect(consoleError).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
     it('loads poll response counts for always-visible poll messages', async () => {
       mockRetrieveData.mockImplementation((url: string) => {
         if (url === 'messages/conv-1?channel=chat,chat-pass') {

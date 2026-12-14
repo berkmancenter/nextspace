@@ -668,6 +668,15 @@ export type UnpackErrorReason = NonNullable<components['schemas']['UnpackError']
 export type UnpackExplanation = components['schemas']['UnpackExplanation'];
 export type UnpackVisualMessage = components['schemas']['UnpackVisualMessage'];
 export type UnpackAskCount = components['schemas']['UnpackAskCount'];
+/** Websocket `error`, sent when the server refuses a socket request. */
+export interface SocketErrorPayload {
+  /** Why it was refused, such as "jwt must be provided", or the request name for a failed `message:create`. */
+  error: string;
+  message?: string;
+  statusCode?: number;
+  request?: unknown;
+}
+
 /** Websocket `unpack:count`: how many people have now sent an ask about one transcript chunk. */
 export type UnpackCountEvent = components['schemas']['UnpackCountEvent'];
 export type AskedPassage = components['schemas']['UnpackAskedPassage'];

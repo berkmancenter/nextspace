@@ -4941,6 +4941,19 @@ describe('EventAssistantRoom', () => {
       expect(catchUpButton()).not.toHaveAttribute('aria-disabled', 'true');
     });
 
+    it('logs only the status of a failed send, not the server response', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      (SendData as jest.Mock).mockResolvedValue({ error: true, status: 500, message: 'Internal Server Error' });
+      mockConversationWithFeatures([{ name: 'unpacker', enabled: true }]);
+      await openPrivateChat();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Catch me up' }));
+
+      await screen.findByText('Message could not be sent. Please try again.');
+      expect(consoleError).toHaveBeenCalledWith('Error sending message:', 500);
+      consoleError.mockRestore();
+    });
+
     it('says so and lets the participant ask again when Berkie never answers', async () => {
       jest.useFakeTimers();
       try {

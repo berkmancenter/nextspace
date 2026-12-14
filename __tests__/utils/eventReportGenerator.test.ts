@@ -189,17 +189,20 @@ user1,5`;
 
       (RetrieveData as jest.Mock).mockResolvedValue(serverReportCSV);
 
-      // Mock Matomo API failure
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
       (global.fetch as jest.Mock).mockResolvedValue({
         ok: false,
         status: 500,
-        json: async () => ({ error: 'Internal server error' }),
+        json: async () => ({ error: 'Internal server error', message: 'raw analytics text' }),
       });
 
       await generateAndDownloadUserMetricsReport(mockConversationId, mockConversationDate);
 
       // Should still download report (without Matomo data)
       expect(mockClick).toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+      expect(JSON.stringify(consoleError.mock.calls)).not.toContain('raw analytics text');
+      consoleError.mockRestore();
     });
 
     it('should combine data from multiple users correctly', async () => {

@@ -721,7 +721,7 @@ export function EventAssistantRoom({
       return false;
     }
     if (!response || response.error) {
-      console.error('Error sending message:', response);
+      console.error('Error sending message:', response?.status);
       setGeneralError('Message could not be sent. Please try again.');
       return false;
     }

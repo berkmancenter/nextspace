@@ -203,8 +203,7 @@ async function fetchMatomoVisitDetails(
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      console.error(`Matomo visit details request failed with status ${response.status}:`, errorData);
+      console.error(`Matomo visit details request failed with status ${response.status}`);
       return null;
     }
 
@@ -324,8 +323,7 @@ async function fetchMatomoUserIdReport(
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      console.error(`Matomo API request failed with status ${response.status}:`, errorData);
+      console.error(`Matomo API request failed with status ${response.status}`);
       return null;
     }
 

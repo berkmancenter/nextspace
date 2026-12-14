@@ -363,13 +363,12 @@ describe('useSessionJoin', () => {
       expect(mockSocket.on).toHaveBeenCalledWith('error', expect.any(Function));
     });
 
-    // Simulate socket error
-    const socketError = 'Socket connection failed';
     act(() => {
-      errorHandler!(socketError);
+      errorHandler!({ error: 'jwt must be provided', request: { body: 'private words', channels: ['chat'] } });
     });
 
-    expect(consoleError).toHaveBeenCalledWith('Socket error:', socketError);
+    expect(consoleError).toHaveBeenCalledWith('Socket error:', 'jwt must be provided', undefined, undefined);
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('private words');
 
     consoleError.mockRestore();
   });
