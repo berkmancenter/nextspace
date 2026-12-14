@@ -1,4 +1,5 @@
 import {
+  Authenticate,
   ConfirmOrganizer,
   ConsumeInvite,
   fetchWithTokenRefresh,
@@ -459,6 +460,24 @@ describe('Token Refresh Functionality', () => {
 
       expect(result).toEqual(mockData);
     });
+  });
+});
+
+describe('Authenticate', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('does not print the tokens it receives to the console', async () => {
+    const consoleLog = jest.spyOn(console, 'log').mockImplementation(() => {});
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ tokens: { access: { token: 'access-secret' }, refresh: { token: 'refresh-secret' } } }),
+    });
+
+    await Authenticate('person', 'password');
+
+    expect(JSON.stringify(consoleLog.mock.calls)).not.toMatch(/access-secret|refresh-secret/);
   });
 });
 

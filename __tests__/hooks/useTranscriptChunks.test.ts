@@ -147,6 +147,16 @@ describe('useTranscriptChunks', () => {
     expect(result.current.chunks).toEqual([]);
   });
 
+  it('does not print the passcode or what was said to the console', async () => {
+    renderHook(() => useTranscriptChunks(params()));
+
+    act(() => {
+      handlerFor(socket, 'message:new')({ id: 'chunk-9', channels: ['transcript'], body: 'spoken words' });
+    });
+
+    expect(JSON.stringify((console.log as jest.Mock).mock.calls)).not.toMatch(/passcode|spoken words/);
+  });
+
   it('joins the transcript channel now and on every reconnect', () => {
     (RetrieveData as jest.Mock).mockReturnValue(new Promise(() => {}));
     renderHook(() => useTranscriptChunks(params()));
@@ -157,6 +167,14 @@ describe('useTranscriptChunks', () => {
     socket.emit.mockClear();
     handlerFor(socket, 'connect')();
     expect(socket.emit).toHaveBeenCalledWith('channel:join', join);
+  });
+
+  it('listens only to the events it handles, not to every socket event', () => {
+    (RetrieveData as jest.Mock).mockReturnValue(new Promise(() => {}));
+
+    renderHook(() => useTranscriptChunks(params()));
+
+    expect(socket.onAny).not.toHaveBeenCalled();
   });
 
   it('stays off the socket without one, and leaves it on unmount', () => {

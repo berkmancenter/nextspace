@@ -46,7 +46,6 @@ jest.mock('../../utils/Api', () => ({
   fetchWithTokenRefresh: jest.fn(),
   RetrieveData: jest.fn(),
   Request: jest.fn(),
-  SocketStateHandler: jest.fn(),
   Authenticate: jest.fn(),
   getUserTimezone: jest.fn(() => 'UTC'),
 }));

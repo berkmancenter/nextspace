@@ -99,12 +99,6 @@ export function useTranscriptChunks({
       try {
         // A re-join after a token refresh fails with the token the socket connected with.
         socket.emit('channel:join', { conversationId, token: Api.get().getAccessToken(), channel });
-        console.log('Joined transcript channel', {
-          conversationId,
-          channel,
-          socketId: socket.id,
-          connected: socket.connected,
-        });
       } catch (error) {
         console.error('Error joining transcript channel:', error);
       }
@@ -115,7 +109,6 @@ export function useTranscriptChunks({
 
     const messageHandler = (data: PseudonymousMessage) => {
       if (!data.channels?.includes('transcript')) return;
-      console.log('New transcript message:', data);
       tell({ type: 'liveChunk' });
       fetchesInFlightRef.current.forEach((arrivedDuringFetch) => arrivedDuringFetch.push(data));
       setChunks((prev) => insertMessageInOrder(prev, data));
@@ -138,17 +131,11 @@ export function useTranscriptChunks({
       setAskCounts((previous) => ({ ...previous, [chunkId]: Math.max(previous[chunkId] ?? 0, count) }));
     socket.on('unpack:count', askCountHandler);
 
-    const catchAllHandler = (eventName: string, ...args: any[]) => {
-      console.log('Socket received event:', eventName, args);
-    };
-    socket.onAny(catchAllHandler);
-
     return () => {
       socket.off('connect', joinChannel);
       socket.off('message:new', messageHandler);
       socket.off('transcript:status', transcriptStatusHandler);
       socket.off('unpack:count', askCountHandler);
-      socket.offAny(catchAllHandler);
     };
   }, [socket, conversationId, transcriptPasscode]);
 
