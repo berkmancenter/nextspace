@@ -2539,7 +2539,7 @@ describe('AssistantChatPanel', () => {
       expect(screen.queryByRole('button', { name: 'Show in transcript' })).not.toBeInTheDocument();
     });
 
-    it('shows a catch-up request as a bubble listing each passage with its time', () => {
+    it('shows a catch-up request as a bubble saying when its passages were said, leaving their words to the transcript', () => {
       render(<AssistantChatPanel {...baseProps} messages={[catchUpRequest]} transcriptChunks={transcriptChunks} />);
 
       expect(screen.getByText('Catch me up')).toBeInTheDocument();
@@ -2548,10 +2548,9 @@ describe('AssistantChatPanel', () => {
           plainSpaces(describeCatchUpRequest({ passages: transcriptChunks, requestedCount: 3, earlierSpeech: false })),
         ),
       ).toBeInTheDocument();
-      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-        expect.stringMatching(/^10:43\sAM\s*Courts read the Fourth Amendment narrowly\.$/),
-        expect.stringMatching(/^10:45\sAM\s*Metadata gets less protection\.$/),
-      ]);
+      expect(screen.queryByRole('list')).not.toBeInTheDocument();
+      expect(screen.queryByText('Courts read the Fourth Amendment narrowly.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Metadata gets less protection.')).not.toBeInTheDocument();
       expect(screen.queryByTestId('user-message')).not.toBeInTheDocument();
     });
 
@@ -2575,26 +2574,19 @@ describe('AssistantChatPanel', () => {
       ).toBeInTheDocument();
     });
 
-    it('lists a passage once even when the request names it twice', () => {
+    it('counts a passage once even when the request names it twice', () => {
       const repeatedRequest = makeMessage({
         ...catchUpRequest,
         body: { ...catchUpRequest.body, chunkIds: ['chunk-1', 'chunk-1'] },
       });
-      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
 
       render(<AssistantChatPanel {...baseProps} messages={[repeatedRequest]} transcriptChunks={transcriptChunks} />);
 
-      expect(screen.getAllByRole('listitem')).toHaveLength(1);
-      expect(consoleError).not.toHaveBeenCalled();
-      consoleError.mockRestore();
-    });
-
-    it('lists a passage without a time when the chunk has none', () => {
-      const untimedChunk = makeMessage({ id: 'chunk-1', body: 'Courts read the Fourth Amendment narrowly.' });
-
-      render(<AssistantChatPanel {...baseProps} messages={[catchUpRequest]} transcriptChunks={[untimedChunk]} />);
-
-      expect(screen.getByRole('listitem')).toHaveTextContent(/^Courts read the Fourth Amendment narrowly\.$/);
+      expect(
+        screen.getByText(
+          plainSpaces(describeCatchUpRequest({ passages: [transcriptChunks[0]], requestedCount: 1, earlierSpeech: false })),
+        ),
+      ).toBeInTheDocument();
     });
 
     it('shows only the heading when the request names no passages', () => {
