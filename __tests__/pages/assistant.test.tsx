@@ -3517,6 +3517,20 @@ describe('EventAssistantRoom', () => {
       );
     });
 
+    it('counts the share for analytics', async () => {
+      const user = userEvent.setup();
+      await renderRoomWithPost();
+      deliver(fromBerkieInPrivateChat('card-1', { ...unpackPost.body, destination: 'privateChat', footer: undefined }));
+      await user.click(screen.getAllByLabelText('Private Chat')[0]);
+
+      await user.click(await screen.findByRole('button', { name: 'Share to Group Chat' }));
+
+      const shareEvents = (trackConversationEvent as jest.Mock).mock.calls.filter(
+        ([, , action]) => action === 'unpack_shared',
+      );
+      expect(shareEvents).toEqual([['a1b2c3d4e5f6a1b2c3d4e5f6', 'assistant', 'unpack_shared', 'group_chat']]);
+    });
+
     it('still shows a card as shared after switching to Group Chat and back', async () => {
       const user = userEvent.setup();
       await renderRoomWithPost();

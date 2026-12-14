@@ -7,13 +7,19 @@ import { SendData } from '../../utils';
 import { formatTimeRange } from '../../utils/catchUp';
 import { TranscriptChunkText, UnpackSelection } from '../../types.internal';
 import { ConversationTypeProvider } from '../../context/ConversationTypeContext';
+import { trackConversationEvent } from '../../utils/analytics';
 
 jest.mock('../../utils', () => ({
   SendData: jest.fn(),
   Api: { get: jest.fn(() => ({ getAccessToken: jest.fn(() => 'token') })) },
 }));
 
+jest.mock('../../utils/analytics', () => ({
+  trackConversationEvent: jest.fn(),
+}));
+
 const mockSendData = SendData as jest.Mock;
+const mockTrackConversationEvent = trackConversationEvent as jest.Mock;
 
 const chunks: TranscriptChunkText[] = [
   {
@@ -113,7 +119,10 @@ const sendFromPanel = async (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: sendName }));
 
 describe('UnpackPanel', () => {
-  beforeEach(() => mockSendData.mockReset());
+  beforeEach(() => {
+    mockSendData.mockReset();
+    mockTrackConversationEvent.mockClear();
+  });
 
   describe('the preview', () => {
     it('opens with focus on it, saying Berkie is reading the passage', () => {
@@ -697,6 +706,60 @@ describe('UnpackPanel', () => {
 
       expect(handle()).toHaveAttribute('aria-valuenow', '50');
       expect(container.querySelector<HTMLElement>('[data-unpack-panel-root]')!.style.flexBasis).toBe('50%');
+    });
+  });
+
+  describe('analytics', () => {
+    const eventsFor = (action: string) => mockTrackConversationEvent.mock.calls.filter((call) => call[2] === action);
+
+    it('counts one preview for the passage it opens on', () => {
+      neverAnswerPreview();
+      const { rerenderPanel } = renderPanel();
+      rerenderPanel({ selection: { ...selection } });
+
+      expect(eventsFor('unpack_previewed')).toEqual([['conv-1', 'assistant', 'unpack_previewed', 'passage', 1]]);
+    });
+
+    it('counts another preview when the participant picks another passage', () => {
+      neverAnswerPreview();
+      const { rerenderPanel } = renderPanel();
+
+      rerenderPanel({ selection: wholeChunks('c1', 'c2') });
+
+      expect(eventsFor('unpack_previewed')).toEqual([
+        ['conv-1', 'assistant', 'unpack_previewed', 'passage', 1],
+        ['conv-1', 'assistant', 'unpack_previewed', 'passage', 2],
+      ]);
+    });
+
+    it('counts no preview when the highlight covers too many passages', () => {
+      neverAnswerPreview();
+      renderPanel({ selection: wholeChunks('c1', 'c3') });
+
+      expect(eventsFor('unpack_previewed')).toHaveLength(0);
+    });
+
+    it('counts no second preview when the participant tries again', async () => {
+      mockSendData.mockResolvedValueOnce({ error: true, status: 503, reason: 'unpackFailed' });
+      mockSendData.mockResolvedValueOnce(preview);
+      const user = userEvent.setup();
+      renderPanel();
+
+      await user.click(await screen.findByRole('button', { name: 'Try again' }));
+      await screen.findByText(opening);
+
+      expect(eventsFor('unpack_previewed')).toHaveLength(1);
+    });
+
+    it('counts one send, with how many passages it covers, when Send is clicked twice', async () => {
+      holdSend();
+      const user = userEvent.setup();
+      renderPanel({ selection: wholeChunks('c1', 'c2') });
+
+      await sendFromPanel(user);
+      await sendFromPanel(user);
+
+      expect(eventsFor('unpack_sent')).toEqual([['conv-1', 'assistant', 'unpack_sent', 'private_chat', 2]]);
     });
   });
 
