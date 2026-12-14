@@ -17,7 +17,7 @@ import {
 import { getAvatarStyle, getAssistantAvatarStyle } from '../utils/avatarUtils';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { getTimestampVisibility, parseMessageBody } from '../utils/Helpers';
-import { buildCatchUpRequest, describeCatchUpRequest, formatTime, pickCatchUpChunks } from '../utils/catchUp';
+import { buildCatchUpRequest, describeCatchUpRequest, pickCatchUpChunks } from '../utils/catchUp';
 import { indexUnpackVisuals, isUnpackVisual } from '../utils/unpackPassage';
 import { components } from '../types';
 import { BotIcon } from './BotIcon';
@@ -385,25 +385,9 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
         earlierSpeech: summary?.body?.earlierSpeech === true,
       });
       return (
-        <div className="flex w-full max-w-[560px] flex-col gap-3 rounded-[14px] bg-[#F1D2D6] px-4 py-3.5 text-[#5B2330]">
-          <div className="flex flex-col gap-0.5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em]">Catch me up</p>
-            {description && <p className="text-[13px]">{description}</p>}
-          </div>
-          {passages.length > 0 && (
-            <ul className="flex flex-col rounded-[10px] bg-white px-3 py-1">
-              {passages.map((chunk) => (
-                <li key={chunk.id} className="flex items-start gap-3 border-b border-[#F3E8EA] py-2.5 last:border-b-0">
-                  <span className="w-[60px] flex-shrink-0 pt-0.5 text-xs text-gray-500">
-                    {formatTime(new Date(chunk.createdAt ?? Number.NaN))}
-                  </span>
-                  <span className="flex-grow text-[13px] leading-normal text-gray-700">
-                    {parseMessageBody(chunk.body).text}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+        <div className="flex w-full max-w-[560px] flex-col gap-0.5 rounded-[14px] bg-[#F1D2D6] px-4 py-3.5 text-[#5B2330]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em]">Catch me up</p>
+          {description && <p className="text-[13px]">{description}</p>}
         </div>
       );
     }

@@ -11,6 +11,7 @@ import {
   UnpackSelection,
   UnpackSendState,
 } from '../types.internal';
+import { trackConversationEvent } from '../utils/analytics';
 import { formatTimeRange } from '../utils/catchUp';
 import {
   formatSaidAt,
@@ -231,11 +232,14 @@ const UnpackPanelContent: FC<
   const passageIds = passageChunkIds(chunks, widened?.range ?? selection);
   const overLimit = passageIds.length > UNPACK_MAX_PASSAGES;
   const tooLong = !!widened && isPassageTooLong(widened.quote);
-  const { state: preview, retry } = useUnpackPreview(
-    conversationId,
-    widened && !overLimit && !tooLong ? widened.range : null,
-    transcriptPasscode,
-  );
+  const previewRange = widened && !overLimit && !tooLong ? widened.range : null;
+  const { state: preview, retry } = useUnpackPreview(conversationId, previewRange, transcriptPasscode);
+
+  // Mount only: the panel remounts for each passage picked, so live transcript updates never count one twice.
+  useEffect(() => {
+    if (previewRange) trackConversationEvent(conversationId, 'assistant', 'unpack_previewed', 'passage', passageIds.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const alreadySent = preview.status === 'ready' ? preview.sentToPrivateChat : undefined;
   const passageError: UnpackErrorReason | null = !widened ? 'selectionBackwards' : tooLong ? 'selectionTooLong' : null;
@@ -264,6 +268,14 @@ const UnpackPanelContent: FC<
 
   const handleSend = async () => {
     if (!widened || !canSend) return;
+    const retrying = sendOutcome?.ok === false;
+    trackConversationEvent(
+      conversationId,
+      'assistant',
+      'unpack_sent',
+      retrying ? 'private_chat_retry' : 'private_chat',
+      passageIds.length,
+    );
     setSendState({ phase: 'sending' });
     const outcome = await sendUnpackToPrivateChat(conversationId, widened.range, transcriptPasscode);
     // The participant closed the panel or picked another passage while this was sending
