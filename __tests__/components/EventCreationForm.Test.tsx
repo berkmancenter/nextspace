@@ -319,7 +319,7 @@ const mockConfig = {
           label: 'Unpacker',
           description: 'Lets participants ask the assistant to explain what the speaker just said in plain language.',
           userControlled: false,
-          default: false,
+          default: true,
           properties: [],
         },
         {
@@ -342,14 +342,6 @@ const mockConfig = {
           name: 'visual',
           label: 'Visual Response',
           description: 'Ask for a visual (image) response to a question.',
-          userControlled: true,
-          default: true,
-          properties: [],
-        },
-        {
-          name: 'jargonFilter',
-          label: 'Jargon Filter',
-          description: 'Automatically explains jargon and technical terms used by speakers.',
           userControlled: true,
           default: true,
           properties: [],
@@ -1573,16 +1565,15 @@ describe('EventCreationForm Component', () => {
       expect(screen.getByText('Collective Voice')).toBeInTheDocument();
       expect(screen.getByText('Catalyst')).toBeInTheDocument();
       expect(screen.getByText('Reading Recommendations')).toBeInTheDocument();
-      expect(screen.getByRole('checkbox', { name: /unpacker/i })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /unpacker/i })).toBeChecked();
 
       // Participant-facing features (userControlled: true) — should not appear
       expect(screen.queryByText('Submit to Moderator')).not.toBeInTheDocument();
       expect(screen.queryByText('Mind Map')).not.toBeInTheDocument();
       expect(screen.queryByText('Visual Response')).not.toBeInTheDocument();
-      expect(screen.queryByText('Jargon Filter')).not.toBeInTheDocument();
     });
 
-    it('saves the Unpacker as on when the organizer checks it', async () => {
+    it('saves the Unpacker as off when the organizer unchecks it', async () => {
       const user = userEvent.setup();
       (Request as jest.Mock).mockImplementation(
         makeRequestMock({
@@ -1614,7 +1605,7 @@ describe('EventCreationForm Component', () => {
 
       await waitFor(() => {
         const conversationCall = (Request as jest.Mock).mock.calls.find((call) => call[0] === 'conversations/from-type');
-        expect(conversationCall![1].features).toContainEqual({ name: 'unpacker', enabled: true, config: {} });
+        expect(conversationCall![1].features).toContainEqual({ name: 'unpacker', enabled: false, config: {} });
       });
     });
 
@@ -3299,11 +3290,10 @@ describe('EventCreationForm Component', () => {
                 { name: 'collectiveVoice', enabled: true, config: { minContributionInterval: 10 } },
                 { name: 'catalyst', enabled: true, config: { minContributionInterval: 10 } },
                 { name: 'librarian', enabled: true, config: { recommendationsPerInterval: 2 } },
-                { name: 'unpacker', enabled: false, config: {} },
+                { name: 'unpacker', enabled: true, config: {} },
                 { name: 'mod', enabled: true, config: {} },
                 { name: 'mindmap', enabled: false, config: {} },
                 { name: 'visual', enabled: true, config: {} },
-                { name: 'jargonFilter', enabled: true, config: {} },
               ],
             }),
           );
