@@ -105,13 +105,12 @@ export const describeCatchUpRequest = (
   if (requestedCount === 0) return '';
 
   if (earlierSpeech) {
-    const range =
-      passages.length > 0
-        ? formatTimeRange(new Date(passages[0].createdAt!), new Date(passages[passages.length - 1].createdAt!), locale)
-        : '';
-    return range
-      ? `Nothing new in the last 60 seconds · Here's what was said before, ${range}`
-      : 'Nothing new in the last 60 seconds';
+    if (passages.length === 0) return 'Nothing new in the last 60 seconds';
+    const start = new Date(passages[0].createdAt!);
+    const range = formatTimeRange(start, new Date(passages[passages.length - 1].createdAt!), locale);
+    if (!range) return 'Nothing new in the last 60 seconds';
+    const preposition = range === formatTimeRange(start, start, locale) ? 'at' : 'from';
+    return `Nothing new in the last 60 seconds. Here's what was said before ${preposition} ${range}`;
   }
 
   const description = passages.length > 0 ? describePassages(passages, locale) : countPassages(requestedCount);

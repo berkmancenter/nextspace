@@ -138,8 +138,14 @@ describe('describeCatchUpRequest', () => {
 
   it('says nothing new was said when the server reports earlier speech', () => {
     expect(plainSpaces(describeCatchUpRequest({ passages, requestedCount: 3, earlierSpeech: true }, 'en-US'))).toBe(
-      "Nothing new in the last 60 seconds · Here's what was said before, 10:43 to 10:45 AM",
+      "Nothing new in the last 60 seconds. Here's what was said before from 10:43 to 10:45 AM",
     );
+  });
+
+  it('says when earlier speech was said when it all falls in one minute', () => {
+    expect(
+      plainSpaces(describeCatchUpRequest({ passages: [passages[0]], requestedCount: 1, earlierSpeech: true }, 'en-US')),
+    ).toBe("Nothing new in the last 60 seconds. Here's what was said before at 10:43 AM");
   });
 
   it('counts the requested passages when the page has not loaded them', () => {
