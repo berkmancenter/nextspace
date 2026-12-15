@@ -3,6 +3,7 @@ import { io, Socket } from 'socket.io-client';
 import { Api } from '../utils';
 import SessionManager from '../utils/SessionManager';
 import TokenManagerDefault from '../utils/TokenManager';
+import type { SocketErrorPayload } from '../types.internal';
 
 // Disconnections shorter than this are treated as transient network blips that
 // Socket.io's own reconnect loop handles cleanly. Longer gaps mean the client
@@ -159,8 +160,9 @@ export function useSessionJoin(
       disconnectedAtRef.current = Date.now();
     };
 
-    const handleError = (error: string) => {
-      console.error('Socket error:', error);
+    // The payload also echoes back the request that failed, which can hold a message the user typed.
+    const handleError = (error: SocketErrorPayload) => {
+      console.error('Socket error:', error.error, error.message, error.statusCode);
     };
 
     /**

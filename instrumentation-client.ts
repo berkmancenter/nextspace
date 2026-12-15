@@ -3,38 +3,31 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from '@sentry/nextjs';
-import { isTokenPage, scrubSentryEvent } from './utils/tokenPrivacy';
+import { SENTRY_DATA_COLLECTION, scrubSentryEvent } from './utils/tokenPrivacy';
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
 
-  // Add optional integrations for additional features
-  // Replays record the page URL, which on token pages holds a one-time secret.
-  integrations: isTokenPage(window.location.pathname) ? [] : [Sentry.replayIntegration()],
+  // Console lines and clicked elements' labels can hold chat text and pseudonyms. Interaction timing spans are
+  // sent without passing through beforeSendSpan, so they cannot be redacted.
+  integrations: [
+    Sentry.breadcrumbsIntegration({ console: false, dom: false }),
+    Sentry.browserTracingIntegration({ enableInp: false }),
+    Sentry.consoleLoggingIntegration({ levels: ['error'] }),
+  ],
 
   beforeSend: scrubSentryEvent,
   beforeSendTransaction: scrubSentryEvent,
   beforeBreadcrumb: scrubSentryEvent,
+  beforeSendLog: scrubSentryEvent,
+  beforeSendSpan: scrubSentryEvent,
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
   tracesSampleRate: Number(process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? 1),
   // Enable logs to be sent to Sentry
   enableLogs: true,
 
-  // Define how likely Replay events are sampled.
-  // This sets the sample rate to be 10%. You may want this to be 100% while
-  // in development and sample at a lower rate in production
-  replaysSessionSampleRate: 0.1,
-
-  // Define how likely Replay events are sampled when an error occurs.
-  replaysOnErrorSampleRate: 1.0,
-
-  dataCollection: {
-    // To disable sending user data and HTTP bodies, uncomment the lines below. For more info visit:
-    // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#dataCollection
-    // userInfo: false,
-    // httpBodies: [],
-  },
+  dataCollection: SENTRY_DATA_COLLECTION,
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

@@ -97,6 +97,20 @@ async function fetchAndInsertReplies(messages: PseudonymousMessage[]): Promise<P
  * See {@link UseConversationMessagesParams} for parameter details.
  * @returns An object containing state and functions for managing messages and their related data.
  */
+/**
+ * A json message's body as an object, or null. A body that is not valid JSON is skipped rather than thrown, because the
+ * parse error quotes part of the message text and would end up in the error log.
+ */
+const jsonBody = (message: PseudonymousMessage): any => {
+  if (message.bodyType !== 'json') return null;
+  if (typeof message.body !== 'string') return message.body;
+  try {
+    return JSON.parse(message.body);
+  } catch {
+    return null;
+  }
+};
+
 export function useConversationMessages({
   userId,
   pseudonym,
@@ -160,15 +174,14 @@ export function useConversationMessages({
 
   const loadPollData = async (messages: PseudonymousMessage[]) => {
     const pollMessages = messages.filter((m) => {
-      if (m.bodyType !== 'json') return false;
-      const body = (typeof m.body === 'string' ? JSON.parse(m.body) : m.body) as any;
+      const body = jsonBody(m);
       return body?.type === 'poll' && body?.whenResultsVisible === 'always';
     });
     if (pollMessages.length === 0) return;
 
     await Promise.all(
       pollMessages.map(async (m) => {
-        const body = (typeof m.body === 'string' ? JSON.parse(m.body) : m.body) as any;
+        const body = jsonBody(m);
         const [counts, pollData] = await Promise.all([getPollResponseCounts(body.pollId), inspectPoll(body.pollId)]);
         setPollCounts((prev) => ({ ...prev, [body.pollId]: counts }));
         if (pollData?.choices) {

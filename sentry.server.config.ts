@@ -3,10 +3,13 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from '@sentry/nextjs';
-import { scrubSentryEvent } from './utils/tokenPrivacy';
+import { SENTRY_DATA_COLLECTION, scrubSentryEvent, scrubServerSentryEvent } from './utils/tokenPrivacy';
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+
+  // Replaces the Next.js default Http integration, so its disableIncomingRequestSpans setting is repeated here.
+  integrations: [Sentry.httpIntegration({ disableIncomingRequestSpans: true, maxIncomingRequestBodySize: 'none' })],
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
   tracesSampleRate: Number(process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? 1),
@@ -14,13 +17,11 @@ Sentry.init({
   // Enable logs to be sent to Sentry
   enableLogs: true,
 
-  beforeSend: scrubSentryEvent,
-  beforeSendTransaction: scrubSentryEvent,
+  beforeSend: scrubServerSentryEvent,
+  beforeSendTransaction: scrubServerSentryEvent,
+  beforeSendLog: scrubSentryEvent,
+  beforeSendSpan: scrubSentryEvent,
+  beforeBreadcrumb: scrubSentryEvent,
 
-  dataCollection: {
-    // To disable sending user data and HTTP bodies, uncomment the lines below. For more info visit:
-    // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#dataCollection
-    // userInfo: false,
-    // httpBodies: [],
-  },
+  dataCollection: SENTRY_DATA_COLLECTION,
 });

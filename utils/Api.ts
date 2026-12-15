@@ -102,7 +102,6 @@ export const Authenticate = async (username: string, password: string) => {
   }
 
   const data = await response.json();
-  console.log('Response:', data);
   return data;
 };
 
@@ -462,23 +461,4 @@ export const Request = async (urlSuffix: string, payload?: any) => {
   }
   const data = await response.json();
   return data;
-};
-
-/**
- * Handles WebSocket state changes by setting up event listeners for connection, disconnection, and errors.
- * @param socket - The WebSocket instance to manage.
- * @param onConnected - Callback function to execute when the connection state changes.
- * @returns A cleanup function to remove the event listeners.
- */
-export const SocketStateHandler = (socket: any, onConnected: (is: boolean) => any) => {
-  socket.on('error', (error: string) => {
-    console.error('Socket error:', error);
-  });
-  socket.on('connect', onConnected(true));
-  socket.on('disconnect', onConnected(false));
-
-  return () => {
-    socket.off('connect', onConnected(true));
-    socket.off('disconnect', onConnected(false));
-  };
 };

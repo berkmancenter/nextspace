@@ -4,7 +4,6 @@ export {
   ResetPassword,
   RetrieveData,
   Request,
-  SocketStateHandler,
   fetchWithTokenRefresh,
   getUserTimezone,
 } from './Api';
