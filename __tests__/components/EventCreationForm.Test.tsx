@@ -2510,19 +2510,84 @@ describe('EventCreationForm Component', () => {
       expect(screen.queryByText('Resource 2')).not.toBeInTheDocument();
     });
 
-    it('does not include resources in payload when title is empty', async () => {
+    it('does not include resources in payload when both title and url are empty', async () => {
       const user = userEvent.setup();
       await act(async () => {
         render(<EventCreationForm />);
       });
       await navigateToStep5(user);
 
-      // Leave title blank, submit
+      // Leave title and url blank, submit
       await user.click(screen.getByRole('button', { name: /create conversation/i }));
 
       await waitFor(() => {
         const call = (Request as jest.Mock).mock.calls.find((c) => c[0] === 'conversations/from-type');
         expect(call![1]).not.toHaveProperty('resources');
+      });
+    });
+
+    it('shows an error and blocks submission when a resource has content but no title or URL', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      // Fill in a field other than title/url, leaving both of those blank
+      await user.type(screen.getByLabelText(/Authors/i), 'Jane Smith');
+      await user.click(screen.getByRole('button', { name: /create conversation/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Each resource needs a title or a URL.')).toBeInTheDocument();
+      });
+      expect(screen.getAllByText('Provide a title or a URL.')).toHaveLength(2);
+      expect(Request).not.toHaveBeenCalledWith('conversations/from-type', expect.anything());
+    });
+
+    it('clears the title-or-url error once a title is entered', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      await user.type(screen.getByLabelText(/Authors/i), 'Jane Smith');
+      await user.click(screen.getByRole('button', { name: /create conversation/i }));
+      await waitFor(() => {
+        expect(screen.getByText('Each resource needs a title or a URL.')).toBeInTheDocument();
+      });
+
+      await user.type(screen.getByLabelText(/^Title/i), 'Attention Is All You Need');
+
+      expect(screen.queryByText('Provide a title or a URL.')).not.toBeInTheDocument();
+    });
+
+    it('includes resource in payload when only a URL is filled in (no title)', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      await user.type(screen.getByLabelText(/^URL/i), 'https://example.com/paper');
+      await user.click(screen.getByRole('button', { name: /create conversation/i }));
+
+      await waitFor(() => {
+        expect(Request).toHaveBeenCalledWith(
+          'conversations/from-type',
+          expect.objectContaining({
+            resources: expect.arrayContaining([
+              expect.objectContaining({
+                url: 'https://example.com/paper',
+                source: 'speaker',
+                category: 'suggested',
+                participantVisible: true,
+              }),
+            ]),
+          }),
+        );
+        const call = (Request as jest.Mock).mock.calls.find((c) => c[0] === 'conversations/from-type');
+        expect(call![1].resources[0]).not.toHaveProperty('title');
       });
     });
 

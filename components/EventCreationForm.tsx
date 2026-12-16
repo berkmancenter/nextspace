@@ -184,8 +184,36 @@ export const EventCreationForm: React.FC<{
 
   const [resources, setResources] = useState<ReturnType<typeof emptyResource>[]>([emptyResource()]);
   const [pdfDragOver, setPdfDragOver] = useState<number | null>(null);
+  const [resourceTitleUrlErrors, setResourceTitleUrlErrors] = useState<Set<number>>(new Set());
 
   const addResource = () => setResources((prev) => [...prev, emptyResource()]);
+
+  /* A resource is only "in use" once some field on it is filled in — the default
+     blank row shouldn't trigger a title-or-url error just for existing. */
+  const resourceIsInUse = (r: ReturnType<typeof emptyResource>) =>
+    r.title.trim() !== '' ||
+    r.url.trim() !== '' ||
+    r.authors.trim() !== '' ||
+    r.year.trim() !== '' ||
+    r.description.trim() !== '' ||
+    r.citation.trim() !== '' ||
+    !!r.pdf ||
+    r.hasPdf;
+
+  const validateResources = () => {
+    const missingIndexes = new Set<number>();
+    resources.forEach((r, index) => {
+      if (resourceIsInUse(r) && r.title.trim() === '' && r.url.trim() === '') {
+        missingIndexes.add(index);
+      }
+    });
+    setResourceTitleUrlErrors(missingIndexes);
+    if (missingIndexes.size > 0) {
+      setFormError('Each resource needs a title or a URL.');
+      return false;
+    }
+    return true;
+  };
 
   const updateResource = (
     index: number,
@@ -197,10 +225,26 @@ export const EventCreationForm: React.FC<{
       updated[index] = { ...updated[index], [field]: value };
       return updated;
     });
+    if ((field === 'title' || field === 'url') && typeof value === 'string' && value.trim() !== '') {
+      setResourceTitleUrlErrors((prev) => {
+        if (!prev.has(index)) return prev;
+        const updated = new Set(prev);
+        updated.delete(index);
+        return updated;
+      });
+    }
   };
 
   const removeResource = (index: number) => {
     setResources((prev) => prev.filter((_, i) => i !== index));
+    setResourceTitleUrlErrors((prev) => {
+      const updated = new Set<number>();
+      prev.forEach((i) => {
+        if (i < index) updated.add(i);
+        else if (i > index) updated.add(i - 1);
+      });
+      return updated;
+    });
   };
 
   const PDF_MAX_BYTES = 20 * 1024 * 1024;
@@ -1061,6 +1105,7 @@ export const EventCreationForm: React.FC<{
   const sendData = async (formData: FormData) => {
     // Validate step 3 before submission (though it's currently always valid)
     if (!validateStep3()) return;
+    if (!validateResources()) return;
 
     // Resolve topic ID: create new topic if needed
     let topicId = selectedTopicId;
@@ -1092,16 +1137,16 @@ export const EventCreationForm: React.FC<{
     const validModerators = showModerators ? moderators.filter((m) => m.name.trim() !== '' || m.bio.trim() !== '') : [];
     const validSpeakers = speakers.filter((s) => s.name.trim() !== '' || s.bio.trim() !== '');
 
-    // Build resources payload — exclude entries with no title
+    // Build resources payload — exclude entries with neither a title nor a URL
     const validResources = resources
-      .filter((r) => r.title.trim() !== '')
+      .filter((r) => r.title.trim() !== '' || r.url.trim() !== '')
       .map((r) => ({
         /* Include the server-side id so updateResources can match this resource
            to its existing DB entry and carry over fileName. Omitted for new resources. */
         ...(r.id && { id: r.id }),
         source: 'speaker' as const,
         category: r.required ? ('required' as const) : ('suggested' as const),
-        title: r.title.trim(),
+        ...(r.title.trim() && { title: r.title.trim() }),
         ...(r.authors.trim() && {
           authors: r.authors
             .split(',')
@@ -1959,9 +2004,10 @@ export const EventCreationForm: React.FC<{
                 Reading & Resources
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                Add papers, articles, or links that attendees and the AI should know about (optional). Only the title is
-                required — fill in what you have. To make a resource available as background context for the AI, attach a PDF
-                — the AI will not have access to linked URLs alone.
+                Add papers, articles, or links that attendees and the AI should know about (optional). Each resource needs a
+                title, a URL, or both. If you don&apos;t attach a PDF, we&apos;ll make an effort to retrieve the content at
+                the URL to use as background context for the AI — attaching a PDF directly is the more reliable way to do
+                this.
               </Typography>
 
               {resources.length === 0 && (
@@ -2008,8 +2054,9 @@ export const EventCreationForm: React.FC<{
                     fullWidth
                     variant="outlined"
                     margin="dense"
-                    required
                     placeholder="e.g. Attention Is All You Need"
+                    error={resourceTitleUrlErrors.has(index)}
+                    helperText={resourceTitleUrlErrors.has(index) ? 'Provide a title or a URL.' : null}
                   />
                   <TextField
                     label="URL"
@@ -2019,6 +2066,8 @@ export const EventCreationForm: React.FC<{
                     variant="outlined"
                     margin="dense"
                     placeholder="https://..."
+                    error={resourceTitleUrlErrors.has(index)}
+                    helperText={resourceTitleUrlErrors.has(index) ? 'Provide a title or a URL.' : null}
                   />
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start' }}>
                     <TextField
