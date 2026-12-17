@@ -2757,4 +2757,77 @@ describe('GroupChatPanel', () => {
       expect(useAutoScroll).toHaveBeenCalledWith(messages);
     });
   });
+
+  describe('participant presence', () => {
+    const participants = [
+      { id: 'u1', name: 'Dana Whitfield' },
+      { id: 'u2', name: 'Marcus Oyelaran' },
+      { id: 'u3', name: 'Priya Natarajan' },
+    ];
+
+    it('renders nothing when there are no participants', () => {
+      render(<GroupChatPanel {...baseProps} participants={[]} />);
+      expect(screen.queryByRole('button', { name: /in this room/i })).not.toBeInTheDocument();
+    });
+
+    it('shows the participant count when participants are present', () => {
+      render(<GroupChatPanel {...baseProps} participants={participants} />);
+      expect(screen.getByRole('button', { name: '3 people in this room' })).toBeInTheDocument();
+      expect(screen.getByText('3 here')).toBeInTheDocument();
+    });
+
+    it('uses singular wording for exactly one participant', () => {
+      render(<GroupChatPanel {...baseProps} participants={[participants[0]]} />);
+      expect(screen.getByRole('button', { name: '1 person in this room' })).toBeInTheDocument();
+    });
+
+    it('opens a roster listing every participant when clicked', async () => {
+      const user = userEvent.setup();
+      render(<GroupChatPanel {...baseProps} participants={participants} />);
+
+      expect(screen.queryByText('Dana Whitfield')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /in this room/i }));
+
+      expect(screen.getByText('Dana Whitfield')).toBeInTheDocument();
+      expect(screen.getByText('Marcus Oyelaran')).toBeInTheDocument();
+      expect(screen.getByText('Priya Natarajan')).toBeInTheDocument();
+    });
+
+    it('closes the roster on a second click', async () => {
+      const user = userEvent.setup();
+      render(<GroupChatPanel {...baseProps} participants={participants} />);
+
+      const rosterButton = screen.getByRole('button', { name: /in this room/i });
+      await user.click(rosterButton);
+      expect(screen.getByText('Dana Whitfield')).toBeInTheDocument();
+
+      await user.click(rosterButton);
+      expect(screen.queryByText('Dana Whitfield')).not.toBeInTheDocument();
+    });
+
+    it('caps the avatar stack at 3 even with more participants, but lists everyone in the roster', async () => {
+      const user = userEvent.setup();
+      const manyParticipants = [
+        { id: 'u1', name: 'Dana Whitfield' },
+        { id: 'u2', name: 'Marcus Oyelaran' },
+        { id: 'u3', name: 'Priya Natarajan' },
+        { id: 'u4', name: 'Theo Albrecht' },
+        { id: 'u5', name: 'Sana Idris' },
+      ];
+      render(<GroupChatPanel {...baseProps} participants={manyParticipants} />);
+
+      const rosterButton = screen.getByRole('button', { name: '5 people in this room' });
+      // The roster popover isn't mounted until opened, so only the capped stack's own
+      // initials are in the DOM at this point.
+      expect(within(rosterButton).getAllByText(/^[A-Z]{1,2}$/)).toHaveLength(3);
+      expect(within(rosterButton).getByText('5 here')).toBeInTheDocument();
+
+      await user.click(rosterButton);
+
+      manyParticipants.forEach((participant) => {
+        expect(screen.getByText(participant.name)).toBeInTheDocument();
+      });
+    });
+  });
 });

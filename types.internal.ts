@@ -123,6 +123,20 @@ export interface MessageDeletedEvent {
   messageIds: string[];
 }
 
+/** A human in a conversation's room, as reported by presence events and the `conversation:join` ack. */
+export interface Participant {
+  id: string;
+  name: string;
+}
+
+/** Websocket `participant:joined`. */
+export type ParticipantJoinedEvent = Participant;
+
+/** Websocket `participant:left`. */
+export interface ParticipantLeftEvent {
+  id: string;
+}
+
 /**
  * Websocket `message:hidden-notice`, sent only to the author of hidden messages. It travels on the
  * author's per-user room, which spans every conversation, so `conversationId` says which one it is about.

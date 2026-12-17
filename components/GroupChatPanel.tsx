@@ -7,7 +7,7 @@ import { ThreadedMessage } from './ThreadedMessage';
 import { ThreadPanel } from './ThreadPanel';
 import type { MessageModeration } from './ModerationControls';
 import { UserMessage } from './messages/UserMessage';
-import { PseudonymousMessage, ControlledInputConfig, FeedbackConfig, CatchUpControl } from '../types.internal';
+import { PseudonymousMessage, ControlledInputConfig, FeedbackConfig, CatchUpControl, Participant } from '../types.internal';
 import { getAvatarStyle, getAssistantAvatarStyle } from '../utils/avatarUtils';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { useOpenThread } from '../hooks/useOpenThread';
@@ -16,22 +16,34 @@ import { createMentionsEnhancer } from './enhancers/mentionsEnhancer';
 import { getTimestampVisibility, normalizeAssistantPseudonym, parseMessageBody } from '../utils/Helpers';
 import { PollMessage, PollMessageBody } from './messages/PollMessage';
 import { GroupChatUnpackCard, groupChatMessageElementId } from './messages/GroupChatUnpackCard';
-import { IconButton, Tooltip } from '@mui/material';
+import { IconButton, Menu, MenuItem, Tooltip } from '@mui/material';
 import ArrowCircleDownIcon from '@mui/icons-material/ArrowCircleDown';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import EditIcon from '@mui/icons-material/Edit';
 import { PRESENTATION_TEXT } from '../utils/presentationText';
 import { indexUnpackVisuals, isUnpackVisual } from '../utils/unpackPassage';
+import { getRoomInitials } from '../utils/roomAvatarUtils';
+
+// Hashes a label to a stable index into a fixed-size palette, so the same label always lands on
+// the same color/shade without needing a known list up front.
+const hashIndex = (value: string, modulus: number): number => {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) | 0;
+  return Math.abs(hash) % modulus;
+};
 
 // Goal names come from backend config the frontend never loads, so colors are assigned by hashing
 // the label rather than from a known list — the same goal always lands on the same color.
 const GOAL_DOT_COLORS = ['#4845D2', '#0F7A4E', '#B81E30', '#7E6017', '#0E7490', '#9D174D'];
-const colorForGoal = (label: string): string => {
-  let hash = 0;
-  for (let i = 0; i < label.length; i++) hash = (hash * 31 + label.charCodeAt(i)) | 0;
-  return GOAL_DOT_COLORS[Math.abs(hash) % GOAL_DOT_COLORS.length];
-};
+const colorForGoal = (label: string): string => GOAL_DOT_COLORS[hashIndex(label, GOAL_DOT_COLORS.length)];
+
+// Presence-roster avatars get their own palette (brand-purple tints) so they read as a group
+// distinct from the goal dots above, colored the same way: hash the id to a fixed shade. Each
+// shade is checked against white initials text for WCAG AA contrast (4.5:1) at this text size.
+const PARTICIPANT_AVATAR_COLORS = ['#5A57D6', '#4845D2', '#3936A8', '#5F5CD1', '#2E2B85'];
+const colorForParticipant = (id: string): string =>
+  PARTICIPANT_AVATAR_COLORS[hashIndex(id, PARTICIPANT_AVATAR_COLORS.length)];
 
 /** Pill naming the goal a proactive agent message was generated to serve. Uses the app's own
  * pill tokens (bg-nx-pill/text-nx-pill-text, as in PresentationHeader's badge) so it reads
@@ -163,6 +175,8 @@ interface GroupChatPanelProps {
   focusMessageId?: string | null;
   /** Called once the post in focusMessageId has been scrolled to, so the same link can be followed again. */
   onFocusMessageHandled?: () => void;
+  /** Who's currently in the room, from useParticipants. Empty while the roster hasn't loaded yet. */
+  participants?: Participant[];
 }
 
 export const GroupChatPanel = memo(function GroupChatPanel({
@@ -189,6 +203,7 @@ export const GroupChatPanel = memo(function GroupChatPanel({
   eventScheduledTime,
   focusMessageId,
   onFocusMessageHandled,
+  participants = [],
 }: GroupChatPanelProps) {
   // The shared screen is read by the whole room: it carries no hide controls, and never shows hidden messages
   // (an admin's feed includes them, greyed out, for the moderation view).
@@ -199,6 +214,14 @@ export const GroupChatPanel = memo(function GroupChatPanel({
   );
   // A composer open on a shared screen takes room from the messages, so it starts collapsed there.
   const [inputHidden, setInputHidden] = useState(presentation);
+
+  // The anchor doubles as the open flag (null = closed), so there's no separate boolean that
+  // could go stale — e.g. staying "open" after the roster button unmounts (participants hits 0)
+  // and silently reopening with no click once someone rejoins.
+  const [rosterAnchorEl, setRosterAnchorEl] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (participants.length === 0) setRosterAnchorEl(null);
+  }, [participants.length]);
 
   // Extract unique contributors for mentions
   const contributors = useMemo(
@@ -570,17 +593,64 @@ export const GroupChatPanel = memo(function GroupChatPanel({
                 </div>
               )
             ) : (
-              <div className="flex items-center justify-end border-t border-gray-200 px-2 py-0.5 bg-white dark:border-nx-border-subtle dark:bg-nx-base">
-                <Tooltip title={inputHidden ? 'Show input' : 'Hide input'}>
-                  <IconButton
-                    size="small"
-                    onClick={() => setInputHidden((h) => !h)}
-                    aria-label={inputHidden ? 'Show input' : 'Hide input'}
-                  >
-                    {inputHidden ? <KeyboardArrowUpIcon fontSize="small" /> : <KeyboardArrowDownIcon fontSize="small" />}
-                  </IconButton>
-                </Tooltip>
-              </div>
+              <>
+                <div className="flex items-center justify-between border-t border-gray-200 px-2 py-0.5 bg-white dark:border-nx-border-subtle dark:bg-nx-base">
+                  {participants.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={(e) => setRosterAnchorEl((current) => (current ? null : e.currentTarget))}
+                      aria-haspopup="true"
+                      aria-expanded={Boolean(rosterAnchorEl)}
+                      aria-label={`${participants.length} ${participants.length === 1 ? 'person' : 'people'} in this room`}
+                      className="flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-nx-pill"
+                    >
+                      <div className="flex">
+                        {participants.slice(0, 3).map((participant) => (
+                          <span
+                            key={participant.id}
+                            style={{ backgroundColor: colorForParticipant(participant.id) }}
+                            className="-ml-1.5 first:ml-0 h-[18px] w-[18px] rounded-full border-[1.5px] border-white dark:border-nx-base flex items-center justify-center text-[8px] font-medium text-white"
+                          >
+                            {getRoomInitials(participant.name ?? '')}
+                          </span>
+                        ))}
+                      </div>
+                      <span className="text-xs text-gray-600 dark:text-nx-pill-text">{participants.length} here</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <Tooltip title={inputHidden ? 'Show input' : 'Hide input'}>
+                    <IconButton
+                      size="small"
+                      onClick={() => setInputHidden((h) => !h)}
+                      aria-label={inputHidden ? 'Show input' : 'Hide input'}
+                    >
+                      {inputHidden ? <KeyboardArrowUpIcon fontSize="small" /> : <KeyboardArrowDownIcon fontSize="small" />}
+                    </IconButton>
+                  </Tooltip>
+                </div>
+                <Menu
+                  open={Boolean(rosterAnchorEl)}
+                  anchorEl={rosterAnchorEl}
+                  onClose={() => setRosterAnchorEl(null)}
+                  anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+                  transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                  slotProps={{ list: { 'aria-label': 'People in this room', sx: { maxHeight: 280, minWidth: 200 } } }}
+                >
+                  {participants.map((participant) => (
+                    <MenuItem key={participant.id} disableRipple sx={{ cursor: 'default' }}>
+                      <span
+                        style={{ backgroundColor: colorForParticipant(participant.id) }}
+                        className="mr-2 h-[20px] w-[20px] shrink-0 rounded-full flex items-center justify-center text-[9px] font-medium text-white"
+                      >
+                        {getRoomInitials(participant.name ?? '')}
+                      </span>
+                      <span className="truncate text-sm text-gray-800 dark:text-nx-text">{participant.name}</span>
+                    </MenuItem>
+                  ))}
+                </Menu>
+              </>
             )}
             {!inputHidden && (
               <MessageInput
