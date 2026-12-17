@@ -2148,6 +2148,99 @@ describe('EventAssistantRoom', () => {
       });
     });
 
+    it('passes the join callback\'s participants through to the Group Chat panel', async () => {
+      const { emitWithTokenRefresh } = require('../../utils');
+      (emitWithTokenRefresh as jest.Mock).mockImplementationOnce(
+        (socket: any, event: string, data: any, onSuccess: Function) => {
+          if (onSuccess) {
+            onSuccess({
+              intros: [],
+              participants: [
+                { id: 'u1', name: 'Dana Whitfield' },
+                { id: 'u2', name: 'Marcus Oyelaran' },
+              ],
+            });
+          }
+          socket.emit(event, data);
+        },
+      );
+
+      (RetrieveData as jest.Mock).mockImplementation((path: string) => {
+        if (path.startsWith('conversations/')) {
+          return Promise.resolve({
+            agents: [{ id: 'agent-123', agentType: 'eventAssistant' }],
+          });
+        }
+        return Promise.resolve([]);
+      });
+      (createConversationFromData as jest.Mock).mockResolvedValue({
+        agents: [{ id: 'agent-123', agentType: 'eventAssistant' }],
+        type: { name: 'eventAssistant' },
+      });
+
+      await act(async () => {
+        render(<EventAssistantRoom authType={'guest'} />);
+      });
+
+      // Chat tab is active by default when chatPasscode is set
+      await waitFor(() => {
+        expect(screen.getByText('2 here')).toBeInTheDocument();
+      });
+    });
+
+    it('updates the Group Chat panel live as participant:joined/participant:left events arrive', async () => {
+      const { emitWithTokenRefresh } = require('../../utils');
+      (emitWithTokenRefresh as jest.Mock).mockImplementationOnce(
+        (socket: any, event: string, data: any, onSuccess: Function) => {
+          if (onSuccess) {
+            onSuccess({ intros: [], participants: [{ id: 'u1', name: 'Dana Whitfield' }] });
+          }
+          socket.emit(event, data);
+        },
+      );
+
+      (RetrieveData as jest.Mock).mockImplementation((path: string) => {
+        if (path.startsWith('conversations/')) {
+          return Promise.resolve({
+            agents: [{ id: 'agent-123', agentType: 'eventAssistant' }],
+          });
+        }
+        return Promise.resolve([]);
+      });
+      (createConversationFromData as jest.Mock).mockResolvedValue({
+        agents: [{ id: 'agent-123', agentType: 'eventAssistant' }],
+        type: { name: 'eventAssistant' },
+      });
+
+      await act(async () => {
+        render(<EventAssistantRoom authType={'guest'} />);
+      });
+
+      await waitFor(() => expect(screen.getByText('1 here')).toBeInTheDocument());
+
+      const joinedHandlers: Function[] = mockSocket.on.mock.calls
+        .filter(([event]: [string]) => event === 'participant:joined')
+        .map(([, handler]: [string, Function]) => handler);
+      expect(joinedHandlers.length).toBeGreaterThan(0);
+
+      act(() => {
+        joinedHandlers.forEach((handler) => handler({ id: 'u2', name: 'Marcus Oyelaran' }));
+      });
+
+      await waitFor(() => expect(screen.getByText('2 here')).toBeInTheDocument());
+
+      const leftHandlers: Function[] = mockSocket.on.mock.calls
+        .filter(([event]: [string]) => event === 'participant:left')
+        .map(([, handler]: [string, Function]) => handler);
+      expect(leftHandlers.length).toBeGreaterThan(0);
+
+      act(() => {
+        leftHandlers.forEach((handler) => handler({ id: 'u1' }));
+      });
+
+      await waitFor(() => expect(screen.getByText('1 here')).toBeInTheDocument());
+    });
+
     it('filters out intro-typed messages (object body) from the DB assistant fetch', async () => {
       const dbMessages = [
         {

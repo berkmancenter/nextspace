@@ -47,6 +47,7 @@ import {
   useConversationSetup,
   useSessionJoin,
   useTabNavigation,
+  useParticipants,
 } from '../hooks';
 
 type Resource = components['schemas']['Resource'];
@@ -221,6 +222,11 @@ export function EventAssistantRoom({
     assistantIntroRef,
     conversationId: router.query.conversationId as string | undefined,
     pendingHiddenRef,
+  });
+
+  const { participants, setInitialParticipants } = useParticipants({
+    socket,
+    conversationId: router.query.conversationId as string | undefined,
   });
 
   const [waitingForResponse, setWaitingForResponse] = useState(false);
@@ -529,6 +535,7 @@ export function EventAssistantRoom({
           console.log('Successfully joined conversation');
 
           const intros: PseudonymousMessage[] = response?.intros ?? [];
+          setInitialParticipants(response?.participants ?? []);
 
           chatIntroRef.current = intros.filter(
             (m) => Array.isArray(m.channels) && m.channels.includes(groupChatChannelName),
@@ -1079,6 +1086,7 @@ export function EventAssistantRoom({
                       activeTab === 'chat' ? (
                         <GroupChatPanel
                           messages={chatMessages}
+                          participants={participants}
                           pseudonym={pseudonym}
                           pseudonymFunFact={pseudonymFunFact}
                           eventName={eventName}

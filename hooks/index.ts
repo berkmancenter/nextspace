@@ -19,3 +19,5 @@ export type { UseArtifactsParams, UseArtifactsReturn } from './useArtifacts';
 export { useMessageModeration } from './useMessageModeration';
 export type { UseMessageModerationParams, UseMessageModerationReturn, ModerationToast } from './useMessageModeration';
 export { useOpenThread } from './useOpenThread';
+export { useParticipants } from './useParticipants';
+export type { UseParticipantsParams, UseParticipantsReturn } from './useParticipants';
