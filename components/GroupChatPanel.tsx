@@ -16,39 +16,34 @@ import { createMentionsEnhancer } from './enhancers/mentionsEnhancer';
 import { getTimestampVisibility, normalizeAssistantPseudonym, parseMessageBody } from '../utils/Helpers';
 import { PollMessage, PollMessageBody } from './messages/PollMessage';
 import { GroupChatUnpackCard, groupChatMessageElementId } from './messages/GroupChatUnpackCard';
-import { IconButton, Paper, Popper, Tooltip } from '@mui/material';
+import { IconButton, Menu, MenuItem, Tooltip } from '@mui/material';
 import ArrowCircleDownIcon from '@mui/icons-material/ArrowCircleDown';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import EditIcon from '@mui/icons-material/Edit';
 import { PRESENTATION_TEXT } from '../utils/presentationText';
 import { indexUnpackVisuals, isUnpackVisual } from '../utils/unpackPassage';
+import { getRoomInitials } from '../utils/roomAvatarUtils';
+
+// Hashes a label to a stable index into a fixed-size palette, so the same label always lands on
+// the same color/shade without needing a known list up front.
+const hashIndex = (value: string, modulus: number): number => {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) | 0;
+  return Math.abs(hash) % modulus;
+};
 
 // Goal names come from backend config the frontend never loads, so colors are assigned by hashing
 // the label rather than from a known list — the same goal always lands on the same color.
 const GOAL_DOT_COLORS = ['#4845D2', '#0F7A4E', '#B81E30', '#7E6017', '#0E7490', '#9D174D'];
-const colorForGoal = (label: string): string => {
-  let hash = 0;
-  for (let i = 0; i < label.length; i++) hash = (hash * 31 + label.charCodeAt(i)) | 0;
-  return GOAL_DOT_COLORS[Math.abs(hash) % GOAL_DOT_COLORS.length];
-};
+const colorForGoal = (label: string): string => GOAL_DOT_COLORS[hashIndex(label, GOAL_DOT_COLORS.length)];
 
 // Presence-roster avatars get their own palette (brand-purple tints) so they read as a group
-// distinct from the goal dots above, colored the same way: hash the id to a fixed shade.
-const PARTICIPANT_AVATAR_COLORS = ['#5A57D6', '#4845D2', '#3936A8', '#716EDE', '#2E2B85'];
-const colorForParticipant = (id: string): string => {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  return PARTICIPANT_AVATAR_COLORS[Math.abs(hash) % PARTICIPANT_AVATAR_COLORS.length];
-};
-
-const initialsFor = (name: string): string =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('') || '?';
+// distinct from the goal dots above, colored the same way: hash the id to a fixed shade. Each
+// shade is checked against white initials text for WCAG AA contrast (4.5:1) at this text size.
+const PARTICIPANT_AVATAR_COLORS = ['#5A57D6', '#4845D2', '#3936A8', '#5F5CD1', '#2E2B85'];
+const colorForParticipant = (id: string): string =>
+  PARTICIPANT_AVATAR_COLORS[hashIndex(id, PARTICIPANT_AVATAR_COLORS.length)];
 
 /** Pill naming the goal a proactive agent message was generated to serve. Uses the app's own
  * pill tokens (bg-nx-pill/text-nx-pill-text, as in PresentationHeader's badge) so it reads
@@ -220,8 +215,13 @@ export const GroupChatPanel = memo(function GroupChatPanel({
   // A composer open on a shared screen takes room from the messages, so it starts collapsed there.
   const [inputHidden, setInputHidden] = useState(presentation);
 
-  const [rosterOpen, setRosterOpen] = useState(false);
+  // The anchor doubles as the open flag (null = closed), so there's no separate boolean that
+  // could go stale — e.g. staying "open" after the roster button unmounts (participants hits 0)
+  // and silently reopening with no click once someone rejoins.
   const [rosterAnchorEl, setRosterAnchorEl] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (participants.length === 0) setRosterAnchorEl(null);
+  }, [participants.length]);
 
   // Extract unique contributors for mentions
   const contributors = useMemo(
@@ -598,10 +598,9 @@ export const GroupChatPanel = memo(function GroupChatPanel({
                   {participants.length > 0 ? (
                     <button
                       type="button"
-                      ref={setRosterAnchorEl}
-                      onClick={() => setRosterOpen((open) => !open)}
+                      onClick={(e) => setRosterAnchorEl((current) => (current ? null : e.currentTarget))}
                       aria-haspopup="true"
-                      aria-expanded={rosterOpen}
+                      aria-expanded={Boolean(rosterAnchorEl)}
                       aria-label={`${participants.length} ${participants.length === 1 ? 'person' : 'people'} in this room`}
                       className="flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-nx-pill"
                     >
@@ -612,7 +611,7 @@ export const GroupChatPanel = memo(function GroupChatPanel({
                             style={{ backgroundColor: colorForParticipant(participant.id) }}
                             className="-ml-1.5 first:ml-0 h-[18px] w-[18px] rounded-full border-[1.5px] border-white dark:border-nx-base flex items-center justify-center text-[8px] font-medium text-white"
                           >
-                            {initialsFor(participant.name)}
+                            {getRoomInitials(participant.name ?? '')}
                           </span>
                         ))}
                       </div>
@@ -631,31 +630,26 @@ export const GroupChatPanel = memo(function GroupChatPanel({
                     </IconButton>
                   </Tooltip>
                 </div>
-                <Popper
-                  open={rosterOpen && Boolean(rosterAnchorEl)}
+                <Menu
+                  open={Boolean(rosterAnchorEl)}
                   anchorEl={rosterAnchorEl}
-                  placement="top-start"
-                  sx={{ zIndex: 'appBar' }}
+                  onClose={() => setRosterAnchorEl(null)}
+                  anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+                  transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                  slotProps={{ list: { 'aria-label': 'People in this room', sx: { maxHeight: 280, minWidth: 200 } } }}
                 >
-                  <Paper
-                    elevation={8}
-                    sx={{ borderRadius: '12px', marginBottom: '8px', maxHeight: 280, overflowY: 'auto', minWidth: 200 }}
-                  >
-                    <div className="py-1">
-                      {participants.map((participant) => (
-                        <div key={participant.id} className="flex items-center gap-2 px-3 py-1.5">
-                          <span
-                            style={{ backgroundColor: colorForParticipant(participant.id) }}
-                            className="h-[20px] w-[20px] shrink-0 rounded-full flex items-center justify-center text-[9px] font-medium text-white"
-                          >
-                            {initialsFor(participant.name)}
-                          </span>
-                          <span className="truncate text-sm text-gray-800 dark:text-nx-text">{participant.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </Paper>
-                </Popper>
+                  {participants.map((participant) => (
+                    <MenuItem key={participant.id} disableRipple sx={{ cursor: 'default' }}>
+                      <span
+                        style={{ backgroundColor: colorForParticipant(participant.id) }}
+                        className="mr-2 h-[20px] w-[20px] shrink-0 rounded-full flex items-center justify-center text-[9px] font-medium text-white"
+                      >
+                        {getRoomInitials(participant.name ?? '')}
+                      </span>
+                      <span className="truncate text-sm text-gray-800 dark:text-nx-text">{participant.name}</span>
+                    </MenuItem>
+                  ))}
+                </Menu>
               </>
             )}
             {!inputHidden && (

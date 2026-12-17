@@ -43,6 +43,45 @@ describe('useParticipants', () => {
     ]);
   });
 
+  it('does not lose a live join that arrives before the first snapshot', () => {
+    // The socket listeners attach before the join ack necessarily resolves, so a live event can
+    // race ahead of setInitialParticipants being called for the first time.
+    const socket = makeSocket();
+    const { result } = renderHook(() => useParticipants({ socket: socket as any, conversationId: 'conv-1' }));
+
+    act(() => {
+      socket.fire('participant:joined', { id: 'u2', name: 'Marcus Oyelaran' });
+    });
+    expect(result.current.participants).toEqual([{ id: 'u2', name: 'Marcus Oyelaran' }]);
+
+    act(() => {
+      result.current.setInitialParticipants([{ id: 'u1', name: 'Dana Whitfield' }]);
+    });
+
+    expect(result.current.participants).toEqual([
+      { id: 'u1', name: 'Dana Whitfield' },
+      { id: 'u2', name: 'Marcus Oyelaran' },
+    ]);
+  });
+
+  it('applies a leave that arrives before the first snapshot, even if the snapshot still lists them', () => {
+    const socket = makeSocket();
+    const { result } = renderHook(() => useParticipants({ socket: socket as any, conversationId: 'conv-1' }));
+
+    act(() => {
+      socket.fire('participant:left', { id: 'u2' });
+    });
+
+    act(() => {
+      result.current.setInitialParticipants([
+        { id: 'u1', name: 'Dana Whitfield' },
+        { id: 'u2', name: 'Marcus Oyelaran' },
+      ]);
+    });
+
+    expect(result.current.participants).toEqual([{ id: 'u1', name: 'Dana Whitfield' }]);
+  });
+
   it('adds a participant on participant:joined', () => {
     const socket = makeSocket();
     const { result } = renderHook(() => useParticipants({ socket: socket as any, conversationId: 'conv-1' }));
