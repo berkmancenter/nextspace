@@ -1267,17 +1267,22 @@ export const EventCreationForm: React.FC<{
     setSaveStatus(mode === 'edit' ? 'Saving changes...' : 'Creating event...');
 
     /* Upload PDFs for resources that have a file attached.
-       Matches local resources to response resources by title to get the resource ID,
-       then POSTs each PDF to the resource endpoint. Collects any upload failures so
-       they can be shown to the user without blocking navigation. */
+       Matches local resources to response resources by title to get the resource ID, falling
+       back to url for a resource with no title (valid since title-or-url became the rule) —
+       then POSTs each PDF to the resource endpoint. Collects any upload failures so they can be
+       shown to the user without blocking navigation. */
     const uploadPdfs = async (
       conversationId: string,
       responseResources: components['schemas']['Resource'][],
     ): Promise<string[]> => {
       const resourcesWithPdf = resources
-        .filter((r) => r.title.trim() !== '' && r.pdf)
+        .filter((r) => r.pdf)
         .flatMap((r) => {
-          const match = responseResources.find((res) => res.title === r.title.trim());
+          const title = r.title.trim();
+          const url = r.url.trim();
+          const match = title
+            ? responseResources.find((res) => res.title === title)
+            : responseResources.find((res) => res.url === url);
           return match?.id ? [{ pdf: r.pdf as File, resourceId: match.id }] : [];
         });
 
@@ -1309,7 +1314,7 @@ export const EventCreationForm: React.FC<{
             setFormError((data as any)?.message?.message || 'Failed to save changes.');
             return;
           }
-          const hasPdfs = resources.some((r) => r.title.trim() !== '' && r.pdf);
+          const hasPdfs = resources.some((r) => r.pdf);
           if (hasPdfs) setSaveStatus('Uploading PDF...');
           // Upload PDFs for any resources with a file attached, same as create mode.
           const failures = await uploadPdfs(data.id as string, (data as any).resources ?? []);
@@ -1342,7 +1347,7 @@ export const EventCreationForm: React.FC<{
         const conversationId = data.id as string;
         const responseResources: components['schemas']['Resource'][] = data.resources ?? [];
 
-        const hasPdfs = resources.some((r) => r.title.trim() !== '' && r.pdf);
+        const hasPdfs = resources.some((r) => r.pdf);
         if (hasPdfs) setSaveStatus('Uploading PDF...');
         // Upload PDFs for any resources with a file attached.
         const failures = await uploadPdfs(conversationId, responseResources);

@@ -2881,6 +2881,46 @@ describe('EventCreationForm Component', () => {
       });
     });
 
+    it('uploads the PDF for a title-less resource by matching on url instead', async () => {
+      const user = userEvent.setup();
+      const convWithResources = {
+        ...mockConversationData,
+        resources: [
+          {
+            id: 'res-url-only',
+            url: 'https://example.com/sheet',
+            source: 'speaker',
+            category: 'suggested',
+            participantVisible: true,
+          },
+        ],
+      };
+      (Request as jest.Mock).mockImplementation(makeRequestMock(convWithResources));
+
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      await user.type(screen.getByLabelText(/^URL/i), 'https://example.com/sheet');
+
+      const validFile = new File(['content'], 'sheet.pdf', { type: 'application/pdf' });
+      const input = document.getElementById('pdf-upload-0') as HTMLInputElement;
+      await user.upload(input, validFile);
+      await waitFor(() => screen.getByText('sheet.pdf'));
+
+      await user.click(screen.getByRole('button', { name: /create conversation/i }));
+
+      await waitFor(() => {
+        expect(SendData).toHaveBeenCalledWith(
+          'resources/conv-resources/res-url-only/pdf',
+          null,
+          undefined,
+          expect.objectContaining({ method: 'POST', body: expect.any(FormData) }),
+        );
+      });
+    });
+
     it('stashes a PDF-upload warning and redirects when the upload fails', async () => {
       const user = userEvent.setup();
       const convWithResources = {
