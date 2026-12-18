@@ -2591,6 +2591,104 @@ describe('EventCreationForm Component', () => {
       });
     });
 
+    it('does not show the resource type selector until a URL is entered', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      expect(screen.queryByLabelText(/How should the AI use this URL/i)).not.toBeInTheDocument();
+
+      await user.type(screen.getByLabelText(/^URL/i), 'https://example.com/sheet');
+
+      expect(screen.getByLabelText(/How should the AI use this URL/i)).toBeInTheDocument();
+    });
+
+    it('hides the resource type selector once a PDF is attached', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      await user.type(screen.getByLabelText(/^URL/i), 'https://example.com/sheet');
+      await user.click(screen.getByLabelText(/How should the AI use this URL/i));
+      await user.click(screen.getByRole('option', { name: /Live spreadsheet/i }));
+
+      const validFile = new File(['content'], 'sheet.pdf', { type: 'application/pdf' });
+      const input = document.getElementById('pdf-upload-0') as HTMLInputElement;
+      await user.upload(input, validFile);
+      await waitFor(() => screen.getByText('sheet.pdf'));
+
+      expect(screen.queryByLabelText(/How should the AI use this URL/i)).not.toBeInTheDocument();
+    });
+
+    it('resets the type to static (omitted from the payload) once a PDF is attached', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      await user.type(screen.getByLabelText(/^Title/i), 'Live Sheet');
+      await user.type(screen.getByLabelText(/^URL/i), 'https://example.com/sheet');
+      await user.click(screen.getByLabelText(/How should the AI use this URL/i));
+      await user.click(screen.getByRole('option', { name: /Live spreadsheet/i }));
+
+      const validFile = new File(['content'], 'sheet.pdf', { type: 'application/pdf' });
+      const input = document.getElementById('pdf-upload-0') as HTMLInputElement;
+      await user.upload(input, validFile);
+      await waitFor(() => screen.getByText('sheet.pdf'));
+
+      await user.click(screen.getByRole('button', { name: /create conversation/i }));
+
+      await waitFor(() => {
+        const call = (Request as jest.Mock).mock.calls.find((c) => c[0] === 'conversations/from-type');
+        expect(call![1].resources[0]).not.toHaveProperty('type');
+      });
+    });
+
+    it('includes the selected type in the payload when it is not static', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      await user.type(screen.getByLabelText(/^Title/i), 'Live Page');
+      await user.type(screen.getByLabelText(/^URL/i), 'https://example.com/live');
+      await user.click(screen.getByLabelText(/How should the AI use this URL/i));
+      await user.click(screen.getByRole('option', { name: /Live web page/i }));
+      await user.click(screen.getByRole('button', { name: /create conversation/i }));
+
+      await waitFor(() => {
+        expect(Request).toHaveBeenCalledWith(
+          'conversations/from-type',
+          expect.objectContaining({
+            resources: expect.arrayContaining([expect.objectContaining({ type: 'livePage' })]),
+          }),
+        );
+      });
+    });
+
+    it('does not include type in the payload when left as the static default', async () => {
+      const user = userEvent.setup();
+      await act(async () => {
+        render(<EventCreationForm />);
+      });
+      await navigateToStep5(user);
+
+      await user.type(screen.getByLabelText(/^Title/i), 'Static Paper');
+      await user.type(screen.getByLabelText(/^URL/i), 'https://example.com/paper');
+      await user.click(screen.getByRole('button', { name: /create conversation/i }));
+
+      await waitFor(() => {
+        const call = (Request as jest.Mock).mock.calls.find((c) => c[0] === 'conversations/from-type');
+        expect(call![1].resources[0]).not.toHaveProperty('type');
+      });
+    });
+
     it('includes resource in payload when title is filled', async () => {
       const user = userEvent.setup();
       await act(async () => {
@@ -4230,6 +4328,28 @@ describe('EventCreationForm Component', () => {
               'conv-edit-123',
               expect.objectContaining({
                 resources: expect.arrayContaining([expect.objectContaining({ id: 'res-abc', title: 'Existing Paper' })]),
+              }),
+            );
+          });
+        });
+
+        it('carries over an existing resource\'s type and preserves it on re-save', async () => {
+          const user = userEvent.setup();
+          const eventWithLiveSheet: any = {
+            ...mockInitialEvent,
+            resources: [{ id: 'res-abc', title: 'Tracking Sheet', url: 'https://example.com/sheet', type: 'liveSheet' }],
+          };
+          await renderAndGoToStep(user, 5, eventWithLiveSheet);
+
+          expect(screen.getByLabelText(/How should the AI use this URL/i)).toHaveTextContent(/Live spreadsheet/i);
+
+          await user.click(screen.getByRole('button', { name: /save changes/i }));
+
+          await waitFor(() => {
+            expect(updateConversation).toHaveBeenCalledWith(
+              'conv-edit-123',
+              expect.objectContaining({
+                resources: expect.arrayContaining([expect.objectContaining({ id: 'res-abc', type: 'liveSheet' })]),
               }),
             );
           });

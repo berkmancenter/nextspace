@@ -9048,6 +9048,17 @@
             ],
             "description": "required — speaker-assigned background reading; referenced — cited during the talk and surfaced by the librarian; suggested — proactively recommended by the librarian or speaker.\n"
           },
+          "type": {
+            "type": "string",
+            "enum": [
+              "static",
+              "liveSheet",
+              "livePage",
+              "searchDomain"
+            ],
+            "default": "static",
+            "description": "static (the default) is fetched once and embedded for semantic search (search_resources); liveSheet and livePage are instead fetched fresh on every call by a dedicated tool (read_spreadsheet / read_live_page) rather than being embedded; searchDomain scopes web_search's includeDomains to this resource's domain rather than being fetched at all.\n"
+          },
           "title": {
             "type": "string"
           },
