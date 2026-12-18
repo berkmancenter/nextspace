@@ -13,6 +13,7 @@ import {
   FormControlLabel,
   FormGroup,
   FormLabel,
+  MenuItem,
   Paper,
   Radio,
   RadioGroup,
@@ -165,6 +166,7 @@ export const EventCreationForm: React.FC<{
   const [showModerators, setShowModerators] = useState<boolean>(false);
 
   // Reading & Resources state
+  type ResourceType = NonNullable<components['schemas']['Resource']['type']>;
   const emptyResource = () => ({
     title: '',
     authors: '',
@@ -172,6 +174,9 @@ export const EventCreationForm: React.FC<{
     url: '',
     description: '',
     citation: '',
+    /* Only meaningful with a URL and no PDF — a PDF (or no URL at all) is always static.
+       Defaults to the server's own default so it's omitted from the payload unless changed. */
+    type: 'static' as ResourceType,
     pdf: undefined as File | undefined,
     /* id and hasPdf are only populated in edit mode, carried over from the server.
        id lets updateResources match this entry to its DB record and preserve fileName.
@@ -254,7 +259,13 @@ export const EventCreationForm: React.FC<{
       setFormError(`"${file.name}" exceeds the 20 MB limit and cannot be attached.`);
       return;
     }
-    updateResource(index, 'pdf', file);
+    // A PDF is always treated as static, so a liveSheet/livePage/searchDomain choice made for
+    // the URL no longer applies once a file is attached.
+    setResources((prev) => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], pdf: file, type: 'static' };
+      return updated;
+    });
   };
 
   // Topic (Event Series) state
@@ -577,6 +588,7 @@ export const EventCreationForm: React.FC<{
           url: r.url ?? '',
           description: r.description ?? '',
           citation: r.citation ?? '',
+          type: r.type ?? 'static',
           pdf: undefined,
           /* Carry over id (for server-side fileName matching on re-save) and hasPdf
              (so the UI can show that a PDF is already attached). */
@@ -1157,6 +1169,8 @@ export const EventCreationForm: React.FC<{
         ...(r.url.trim() && { url: r.url.trim() }),
         ...(r.description.trim() && { description: r.description.trim() }),
         ...(r.citation.trim() && { citation: r.citation.trim() }),
+        // A PDF (or no URL) is always static, same rule enforced in attachPdf and the UI below.
+        ...(r.url.trim() && !r.pdf && !r.hasPdf && r.type !== 'static' && { type: r.type }),
         participantVisible: r.participantVisible,
       }));
 
@@ -2069,6 +2083,23 @@ export const EventCreationForm: React.FC<{
                     error={resourceTitleUrlErrors.has(index)}
                     helperText={resourceTitleUrlErrors.has(index) ? 'Provide a title or a URL.' : null}
                   />
+                  {resource.url.trim() !== '' && !resource.pdf && !resource.hasPdf && (
+                    <TextField
+                      select
+                      label="How should the AI use this URL?"
+                      value={resource.type}
+                      onChange={(e) => updateResource(index, 'type', e.target.value)}
+                      fullWidth
+                      variant="outlined"
+                      margin="dense"
+                      helperText="Most resources should stay as Fetch once. Pick a live option only if the page or sheet changes and the AI should see the latest version each time."
+                    >
+                      <MenuItem value="static">Fetch once (default)</MenuItem>
+                      <MenuItem value="liveSheet">Live spreadsheet — re-read every time</MenuItem>
+                      <MenuItem value="livePage">Live web page — re-read every time</MenuItem>
+                      <MenuItem value="searchDomain">Prioritize this domain in web search (not fetched directly)</MenuItem>
+                    </TextField>
+                  )}
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start' }}>
                     <TextField
                       label="Authors"

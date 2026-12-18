@@ -10,6 +10,7 @@ function makeResource(overrides: Partial<Resource> = {}): Resource {
     id: 'res-1',
     source: 'ai',
     category: 'suggested',
+    type: 'static',
     title: 'The Internet and Democracy',
     authors: ['Jane Doe', 'John Smith'],
     year: '2021',

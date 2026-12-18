@@ -445,6 +445,7 @@ describe('EventDetails', () => {
           {
             source: 'speaker',
             category: 'required',
+            type: 'static',
             title: 'Intro to Robotics',
             url: 'https://example.com/paper.pdf',
             participantVisible: false,
@@ -465,7 +466,9 @@ describe('EventDetails', () => {
     it('does not tag a suggested resource as required', () => {
       renderAt({
         ...baseConversationData,
-        resources: [{ source: 'speaker', category: 'suggested', title: 'Further Reading', participantVisible: true }],
+        resources: [
+          { source: 'speaker', category: 'suggested', type: 'static', title: 'Further Reading', participantVisible: true },
+        ],
       });
       expandSection('Reading & resources');
       expect(screen.queryByText('Required')).not.toBeInTheDocument();
